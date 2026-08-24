@@ -776,9 +776,14 @@ export const Memorization: React.FC<MemorizationProps> = ({
             </span>
           </div>
 
-          {isVocab && vocab?.formeVerbali && (
+          {isVocab && (vocab?.tipoVerbo || vocab?.formeVerbali) && (
             <div className="pt-1 text-left">
-              <VerbFormsTable forms={vocab.formeVerbali} />
+              <VerbFormsTable
+                tipoVerbo={vocab.tipoVerbo}
+                forms={vocab.formeVerbali}
+                formaBase={vocab.formaBase}
+                currentWord={vocab.term}
+              />
             </div>
           )}
 

@@ -809,25 +809,52 @@ Rispondi SOLO in JSON con la struttura esatta:
 // API 4: Explain highlighted word or phrase in reading
 router.post("/explain-word", async (req, res) => {
   try {
-    const { word, contextSentence, nativeName = "Italiano", targetName = "Inglese" } = req.body;
+    const { word, contextSentence, nativeName = "Italiano", targetName = "Inglese", nativeLang = "it", targetLang = "en" } = req.body;
     if (!word) {
       return res.status(400).json({ error: "Word is required" });
     }
 
+    const hasContext = Boolean(
+      contextSentence &&
+      contextSentence.trim() &&
+      contextSentence.trim().toLowerCase() !== word.trim().toLowerCase() &&
+      contextSentence.trim().split(/\s+/).length > 2
+    );
+
+    const contextInstruction = hasContext
+      ? `CONTESTO DELLA FRASE:
+La parola o espressione "${word.trim()}" si trova all'interno della frase: "${contextSentence.trim()}".
+Dato che il contesto della frase DISAMBIGUA già il significato:
+- Spiega ESCLUSIVAMENTE il significato specifico e pertinente a questa frase.
+- NON elencare significati multipli non pertinenti.
+- Imposta "significati": null.`
+      : `RICERCA SENZA CONTESTO / DISAMBIGUAZIONE SIGNIFICATI:
+La parola o espressione "${word.trim()}" è stata cercata DA SOLA, SENZA una frase di contesto.
+Se "${word.trim()}" ha più significati chiaramente distinti in ${targetName} (es. phrasal verb come "kicked off", "set up", "run out", "look up", o vocaboli polisemici):
+- NON mescolarli in un unico paragrafo confuso.
+- Nel campo "significati", elenca separatamente ciascun significato distinto, ciascuno con traduzione in ${nativeName}, contesto d'uso, breve spiegazione, frase d'esempio in ${targetName} ed esempioTraduzione in ${nativeName}.
+- Se invece ha un solo significato prevalente o non è ambigua, imposta "significati": null.`;
+
     const ai = getGeminiClient();
     const prompt = `Spiega la parola o espressione in ${targetName} "${word}" trovata nella frase: "${contextSentence || word}".
 L'utente è di madrelingua ${nativeName}.
+
+${contextInstruction}
+
 Fornisci:
 - Traduzione principale in ${nativeName}
 - Parte del discorso (sostantivo, verbo, aggettivo, ecc.)
 - Definizione semplice e chiara in ${nativeName}
 - 2 frasi d'esempio con traduzione
 - Eventuali sinonimi o falsi amici degni di nota
-- Se la parola è una forma coniugata o flessa (es. un tempo verbale, un plurale, un comparativo), identifica anche la forma base e il tipo di forma cercata (es. "passato semplice di", "participio passato di", "plurale di", "comparativo di").
-Se la parola è già nella sua forma base, ometti questo campo.
-- Se la parola riguarda un verbo (o la sua forma base è un verbo), genera anche le sue tre forme essenziali (presente, passato semplice, participio passato) con traduzione italiana per ciascuna.
+- Se la parola è una forma coniugata o flessa (es. un tempo verbale come passato o participio, un plurale, un comparativo), identifica anche la forma base (l'infinito per i verbi, il singolare per i nomi) e il tipo di forma cercata (es. "passato semplice di", "participio passato di", "terza persona singolare di", "plurale di", "comparativo di").
+- FORME VERBALI E TIPO VERBO:
+Se la parola riguarda un verbo (o la sua forma base è un verbo), determina con precisione se è REGOLARE o IRREGOLARE in ${targetName}:
+- Se IRREGOLARE: imposta "tipoVerbo": "irregolare", specifica la "formaBase" e genera "formeVerbali" con le tre forme essenziali (presente/forma base, passato semplice, participio passato) con traduzione in ${nativeName}, perché sono tutte diverse e vale la pena impararle singolarmente.
+- Se REGOLARE: imposta "tipoVerbo": "regolare", specifica la "formaBase" (es. "to lurch") e imposta "formeVerbali": null (non generare le tre forme separate perché passato e participio coincidono con base + "ed", sarebbe ridondante).
+- Se NON È UN VERBO: imposta "tipoVerbo": null e "formeVerbali": null.
 
-Rispondi SOLO in JSON, aggiungendo i campi "formaBase" e "formeVerbali" quando applicabili:
+Rispondi SOLO in JSON:
 {
   "word": "${word}",
   "term": "${word}",
@@ -837,20 +864,30 @@ Rispondi SOLO in JSON, aggiungendo i campi "formaBase" e "formeVerbali" quando a
   "explanation": "...",
   "exampleSource": "frase d'esempio in ${targetName}",
   "exampleTranslation": "traduzione esempio in ${nativeName}",
+  "significati": [
+    {
+      "traduzione": "...",
+      "contesto": "...",
+      "spiegazione": "...",
+      "esempio": "...",
+      "esempioTraduzione": "..."
+    }
+  ] | null,
+  "tipoVerbo": "regolare" | "irregolare" | null,
   "examples": [
     { "target": "frase in ${targetName}", "native": "traduzione in ${nativeName}", "en": "frase in ${targetName}", "it": "traduzione in ${nativeName}" }
   ],
   "formaBase": {
-    "parola": "forma base (es. infinito per i verbi, singolare per i nomi, aggettivo base per i comparativi)",
+    "parola": "forma base (es. 'draw' per 'drew', 'lurch' per 'lurched', 'book' per 'books')",
     "traduzione": "traduzione della forma base in ${nativeName}",
-    "relazione": "tipo di forma cercata (es. passato semplice di, participio passato di, plurale di, comparativo di)"
+    "relazione": "tipo di forma cercata (es. passato semplice di, participio passato di, plurale di, comparativo di, forma base)"
   } | null,
   "formeVerbali": {
-    "presente": "forma presente/base in ${targetName}",
+    "presente": "forma presente/base in ${targetName} (es. 'draw')",
     "traduzionePresente": "traduzione presente in ${nativeName}",
-    "passato": "forma passato semplice (past simple) in ${targetName}",
+    "passato": "forma passato semplice in ${targetName} (es. 'drew')",
     "traduzionePassato": "traduzione passato in ${nativeName}",
-    "participio": "forma participio passato (past participle) in ${targetName}",
+    "participio": "forma participio passato in ${targetName} (es. 'drawn')",
     "traduzioneParticipio": "traduzione participio in ${nativeName}"
   } | null,
   "notes": "eventuale nota utile o falso amico"
@@ -866,6 +903,40 @@ Rispondi SOLO in JSON, aggiungendo i campi "formaBase" e "formeVerbali" quando a
 
     const rawText = response.text || "{}";
     const parsed = JSON.parse(cleanJsonOutput(rawText));
+
+    const tipoVerbo = parsed.tipoVerbo === 'regolare' || parsed.tipoVerbo === 'irregolare'
+      ? parsed.tipoVerbo
+      : (parsed.formeVerbali && (parsed.formeVerbali.presente || parsed.formeVerbali.passato) ? 'irregolare' : null);
+
+    let formaBase = null;
+    if (parsed.formaBase) {
+      if (typeof parsed.formaBase === 'string') {
+        const cleanP = parsed.formaBase.replace(/^to\s+/i, '').trim();
+        if (cleanP) {
+          formaBase = {
+            parola: cleanP,
+            traduzione: '',
+            relazione: 'forma base',
+          };
+        }
+      } else if (parsed.formaBase.parola) {
+        formaBase = {
+          parola: parsed.formaBase.parola.replace(/^to\s+/i, '').trim(),
+          traduzione: parsed.formaBase.traduzione || '',
+          relazione: parsed.formaBase.relazione || 'forma di',
+        };
+      }
+    }
+
+    const significati = Array.isArray(parsed.significati) && parsed.significati.length > 0
+      ? parsed.significati.map((s: any) => ({
+          traduzione: s.traduzione || s.meaning || s.significato || "",
+          contesto: s.contesto || s.context || "",
+          spiegazione: s.spiegazione || s.explanation || "",
+          esempio: s.esempio || s.example || s.en || s.target || "",
+          esempioTraduzione: s.esempioTraduzione || s.exampleTranslation || s.it || s.native || "",
+        })).filter((s: any) => s.traduzione || s.esempio)
+      : null;
     
     // Normalize format
     const result = {
@@ -877,13 +948,11 @@ Rispondi SOLO in JSON, aggiungendo i campi "formaBase" e "formeVerbali" quando a
       explanation: parsed.explanation || parsed.definition || parsed.notes || "",
       exampleSource: parsed.exampleSource || parsed.examples?.[0]?.target || parsed.examples?.[0]?.en || "",
       exampleTranslation: parsed.exampleTranslation || parsed.examples?.[0]?.native || parsed.examples?.[0]?.it || "",
+      significati: significati,
       examples: Array.isArray(parsed.examples) ? parsed.examples : [],
-      formaBase: parsed.formaBase && parsed.formaBase.parola ? {
-        parola: parsed.formaBase.parola,
-        traduzione: parsed.formaBase.traduzione || "",
-        relazione: parsed.formaBase.relazione || "forma di",
-      } : null,
-      formeVerbali: parsed.formeVerbali && (parsed.formeVerbali.presente || parsed.formeVerbali.passato) ? {
+      tipoVerbo: tipoVerbo,
+      formaBase: formaBase,
+      formeVerbali: tipoVerbo === 'irregolare' && parsed.formeVerbali && (parsed.formeVerbali.presente || parsed.formeVerbali.passato) ? {
         presente: parsed.formeVerbali.presente || "",
         traduzionePresente: parsed.formeVerbali.traduzionePresente || "",
         passato: parsed.formeVerbali.passato || "",
@@ -971,16 +1040,25 @@ Rileva automaticamente se il testo inserito è in ${nativeName} o in ${targetNam
 - Se è in ${nativeName}, traducilo in ${targetName}.
 - Se è in ${targetName}, traducilo in ${nativeName}.
 
+RAGGRUPPAMENTO UNITÀ DI SIGNIFICATO:
+Analizza la frase/testo di ricerca "${text.trim()}":
+Suddividila in unità tappabili per l'approfondimento linguistico:
+- Le espressioni composte, i phrasal verb, le locuzioni e le collocazioni fisse vanno raggruppati come un'unica unità (es. "made his way", "kicked off", "look forward to", "run out of", "as well as", "in spite of", non spezzati parola per parola).
+- Le parole singole senza legami speciali restano unità a sé stanti.
+- Mantieni l'ordine sequenziale esatto del testo originale.
+
 Fornisci:
 1. "lingua_origine": codice della lingua rilevata ('${nativeLang}' oppure '${targetLang}').
 2. "traduzione_principale": la traduzione più naturale e accurata.
 3. "alternative": array di 1-3 traduzioni alternative o sfumature di significato (se presenti).
+4. "unita": array con le unità di significato identificate (es. ["he", "made his way", "up", "to", "bed"]).
 
 Rispondi SOLO in JSON con la struttura esatta:
 {
   "lingua_origine": "...",
   "traduzione_principale": "...",
-  "alternative": ["...", "..."]
+  "alternative": ["...", "..."],
+  "unita": ["..."]
 }`;
 
     const response = await ai.models.generateContent({
@@ -992,10 +1070,67 @@ Rispondi SOLO in JSON con la struttura esatta:
     });
 
     const rawText = response.text || "{}";
-    res.json(JSON.parse(cleanJsonOutput(rawText)));
+    const parsed = JSON.parse(cleanJsonOutput(rawText));
+
+    const unita = Array.isArray(parsed.unita) && parsed.unita.length > 0
+      ? parsed.unita
+      : text.trim().split(/\s+/).filter(Boolean);
+
+    res.json({
+      lingua_origine: parsed.lingua_origine || targetLang,
+      traduzione_principale: parsed.traduzione_principale || "",
+      alternative: Array.isArray(parsed.alternative) ? parsed.alternative : [],
+      unita: unita,
+    });
   } catch (err: any) {
     console.error("Error translating text:", err);
     res.status(500).json({ error: err.message || "Failed to translate text" });
+  }
+});
+
+// API 6.5: Tokenize sentence into semantic units (grouping phrasal verbs & idioms)
+router.post("/tokenize-sentence", async (req, res) => {
+  try {
+    const { sentence, targetName = "Inglese", targetLang = "en" } = req.body;
+    if (!sentence || !sentence.trim()) {
+      return res.json({ unita: [] });
+    }
+
+    const trimmed = sentence.trim();
+    if (!trimmed.includes(" ")) {
+      return res.json({ unita: [trimmed] });
+    }
+
+    const ai = getGeminiClient();
+    const prompt = `Analizza questa frase in ${targetName} (${targetLang}): "${trimmed}".
+Suddividila in unità tappabili per l'approfondimento linguistico:
+- Le espressioni composte, i phrasal verb, le locuzioni idiomatiche e le collocazioni fisse vanno raggruppate come un'unica unità (es. "made his way", "kicked off", "look forward to", "run out of", "as well as", non spezzate parola per parola).
+- Le parole singole senza legami speciali restano unità a sé stanti.
+- Mantieni l'ordine sequenziale esatto di tutte le parole della frase.
+
+Rispondi SOLO in JSON:
+{
+  "unita": ["..."]
+}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.6-flash",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+      },
+    });
+
+    const rawText = response.text || "{}";
+    const parsed = JSON.parse(cleanJsonOutput(rawText));
+    const unita = Array.isArray(parsed.unita) && parsed.unita.length > 0
+      ? parsed.unita
+      : trimmed.split(/\s+/).filter(Boolean);
+
+    res.json({ unita });
+  } catch (err: any) {
+    console.error("Error tokenizing sentence:", err);
+    res.json({ unita: (req.body.sentence || "").trim().split(/\s+/).filter(Boolean) });
   }
 });
 
@@ -1007,9 +1142,37 @@ router.post("/deep-dive", async (req, res) => {
       return res.status(400).json({ error: "Word is required." });
     }
 
+    const hasContext = Boolean(
+      contextSentence &&
+      contextSentence.trim() &&
+      contextSentence.trim().toLowerCase() !== word.trim().toLowerCase() &&
+      contextSentence.trim().split(/\s+/).length > 2
+    );
+
+    const contextInstruction = hasContext
+      ? `CONTESTO DELLA FRASE:
+La parola o espressione "${word.trim()}" si trova all'interno della frase: "${contextSentence.trim()}".
+Dato che il contesto della frase DISAMBIGUA già il significato:
+- Spiega ESCLUSIVAMENTE il significato specifico e pertinente a questa frase.
+- NON elencare significati multipli non pertinenti.
+- Imposta "significati": null.`
+      : `RICERCA SENZA CONTESTO / DISAMBIGUAZIONE SIGNIFICATI:
+La parola o espressione "${word.trim()}" è stata cercata DA SOLA, SENZA una frase di contesto.
+Se "${word.trim()}" ha più significati chiaramente distinti in ${targetName} (es. phrasal verb come "kicked off", "set up", "run out", "look up", "take off", o vocaboli polisemici):
+- NON mescolarli in un unico paragrafo confuso.
+- Nel campo "significati", elenca separatamente ciascun significato distinto, ciascuno con:
+  * "traduzione": traduzione chiara in ${nativeName} per quel significato specifico
+  * "contesto": breve ambito d'uso o etichetta (es. "sport / eventi", "colloquiale / litigi", "espulsione / licenziamento", "senso letterale")
+  * "spiegazione": breve chiarimento di 1 frase su come/quando si usa quel significato
+  * "esempio": frase d'esempio in ${targetName} specifica per quel significato
+  * "esempioTraduzione": traduzione della frase d'esempio in ${nativeName}
+- Se invece "${word.trim()}" ha un solo significato prevalente (o non è ambigua), imposta "significati": null.`;
+
     const ai = getGeminiClient();
-    const prompt = `Fornisci un approfondimento linguistico completo per la parola in ${targetName} (${targetLang}) "${word.trim()}" (trovata nel contesto: "${contextSentence}").
+    const prompt = `Fornisci un approfondimento linguistico completo per la parola o espressione in ${targetName} (${targetLang}) "${word.trim()}".
 La spiegazione deve essere rivolta a una persona di madrelingua ${nativeName} (${nativeLang}).
+
+${contextInstruction}
 
 Includi:
 1. "ipa": trascrizione fonetica IPA.
@@ -1020,8 +1183,11 @@ Includi:
 6. "falsi_amici": se rilevante per chi parla ${nativeName}, altrimenti null.
 7. "esempi": 2-3 frasi d'esempio con proprietà "en" (target) e "it" (native).
 8. "formaBase": Se la parola è una forma coniugata o flessa (es. un tempo verbale come passato semplice, participio passato, terza persona singolare, gerundio, un plurale, un comparativo o superlativo), identifica anche la forma base (l'infinito per i verbi, il singolare per i nomi, l'aggettivo semplice per i comparativi) e il tipo di forma cercata (es. "passato semplice di", "participio passato di", "terza persona singolare di", "plurale di", "comparativo di").
-Se la parola è già nella sua forma base, ometti questo campo o impostalo a null.
-9. "formeVerbali": Se la parola cercata (o la sua forma base) è un verbo, genera anche le sue tre forme essenziali (presente/forma base, passato semplice, participio passato) con traduzione italiana per ciascuna. Se non è un verbo, ometti questo campo o impostalo a null.
+9. FORME VERBALI E TIPO VERBO:
+Se la parola riguarda un verbo (o la sua forma base è un verbo), determina con precisione se è REGOLARE o IRREGOLARE in ${targetName}:
+- Se IRREGOLARE: imposta "tipoVerbo": "irregolare", specifica la "formaBase" e genera "formeVerbali" con le tre forme essenziali (presente/forma base, passato semplice, participio passato) con traduzione in ${nativeName} per ciascuna, perché sono tutte diverse e vale la pena impararle singolarmente.
+- Se REGOLARE: imposta "tipoVerbo": "regolare", specifica la "formaBase" (es. "to lurch") e imposta "formeVerbali": null (non generare le tre forme separate perché passato e participio coincidono con base + "ed", sarebbe ridondante).
+- Se NON È UN VERBO: imposta "tipoVerbo": null e "formeVerbali": null.
 
 Rispondi SOLO in JSON con la struttura esatta:
 {
@@ -1031,6 +1197,16 @@ Rispondi SOLO in JSON con la struttura esatta:
   "sfumature": "...",
   "ipa": "/.../",
   "livello": "B1",
+  "tipoVerbo": "regolare" | "irregolare" | null,
+  "significati": [
+    {
+      "traduzione": "...",
+      "contesto": "...",
+      "spiegazione": "...",
+      "esempio": "...",
+      "esempioTraduzione": "..."
+    }
+  ] | null,
   "collocazioni": [
     { "target": "...", "native": "..." }
   ],
@@ -1039,16 +1215,16 @@ Rispondi SOLO in JSON con la struttura esatta:
     { "en": "...", "it": "..." }
   ],
   "formaBase": {
-    "parola": "forma base (es. infinito, singolare)",
-    "traduzione": "traduzione della forma base",
-    "relazione": "es. passato semplice di, participio passato di, plurale di, comparativo di"
+    "parola": "forma base (es. 'draw' per 'drew', 'lurch' per 'lurched', 'book' per 'books')",
+    "traduzione": "traduzione della forma base in ${nativeName}",
+    "relazione": "es. 'passato semplice di', 'participio passato di', 'terza persona singolare di', 'plurale di', 'comparativo di', 'forma base'"
   } | null,
   "formeVerbali": {
-    "presente": "forma presente/base in ${targetName}",
+    "presente": "forma presente/base in ${targetName} (es. 'draw')",
     "traduzionePresente": "traduzione presente in ${nativeName}",
-    "passato": "forma passato semplice in ${targetName}",
+    "passato": "forma passato semplice in ${targetName} (es. 'drew')",
     "traduzionePassato": "traduzione passato in ${nativeName}",
-    "participio": "forma participio passato in ${targetName}",
+    "participio": "forma participio passato in ${targetName} (es. 'drawn')",
     "traduzioneParticipio": "traduzione participio in ${nativeName}"
   } | null
 }`;
@@ -1071,6 +1247,40 @@ Rispondi SOLO in JSON con la struttura esatta:
       native: ex.native || ex.it || "",
     }));
 
+    const tipoVerbo = parsed.tipoVerbo === 'regolare' || parsed.tipoVerbo === 'irregolare'
+      ? parsed.tipoVerbo
+      : (parsed.formeVerbali && (parsed.formeVerbali.presente || parsed.formeVerbali.passato) ? 'irregolare' : null);
+
+    let formaBase = null;
+    if (parsed.formaBase) {
+      if (typeof parsed.formaBase === 'string') {
+        const cleanP = parsed.formaBase.replace(/^to\s+/i, '').trim();
+        if (cleanP) {
+          formaBase = {
+            parola: cleanP,
+            traduzione: '',
+            relazione: 'forma base',
+          };
+        }
+      } else if (parsed.formaBase.parola) {
+        formaBase = {
+          parola: parsed.formaBase.parola.replace(/^to\s+/i, '').trim(),
+          traduzione: parsed.formaBase.traduzione || '',
+          relazione: parsed.formaBase.relazione || 'forma di',
+        };
+      }
+    }
+
+    const significati = Array.isArray(parsed.significati) && parsed.significati.length > 0
+      ? parsed.significati.map((s: any) => ({
+          traduzione: s.traduzione || s.meaning || s.significato || "",
+          contesto: s.contesto || s.context || "",
+          spiegazione: s.spiegazione || s.explanation || "",
+          esempio: s.esempio || s.example || s.en || s.target || "",
+          esempioTraduzione: s.esempioTraduzione || s.exampleTranslation || s.it || s.native || "",
+        })).filter((s: any) => s.traduzione || s.esempio)
+      : null;
+
     const result = {
       definizione: parsed.definizione || parsed.significato || "",
       significato: parsed.significato || parsed.definizione || "",
@@ -1078,15 +1288,13 @@ Rispondi SOLO in JSON con la struttura esatta:
       sfumature: parsed.sfumature || parsed.nota_uso || "",
       ipa: parsed.ipa || "",
       livello: parsed.livello || "A2",
+      tipoVerbo: tipoVerbo,
+      significati: significati,
       collocazioni: Array.isArray(parsed.collocazioni) ? parsed.collocazioni : [],
       falsi_amici: parsed.falsi_amici || null,
       esempi: normalizedExamples,
-      formaBase: parsed.formaBase && parsed.formaBase.parola ? {
-        parola: parsed.formaBase.parola,
-        traduzione: parsed.formaBase.traduzione || "",
-        relazione: parsed.formaBase.relazione || "forma di",
-      } : null,
-      formeVerbali: parsed.formeVerbali && (parsed.formeVerbali.presente || parsed.formeVerbali.passato) ? {
+      formaBase: formaBase,
+      formeVerbali: tipoVerbo === 'irregolare' && parsed.formeVerbali && (parsed.formeVerbali.presente || parsed.formeVerbali.passato) ? {
         presente: parsed.formeVerbali.presente || "",
         traduzionePresente: parsed.formeVerbali.traduzionePresente || "",
         passato: parsed.formeVerbali.passato || "",

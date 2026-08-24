@@ -331,9 +331,37 @@ export async function explainWordInContext(
     explanation: data.explanation || data.definition || data.notes || '',
     exampleSource: data.exampleSource || data.examples?.[0]?.target || data.examples?.[0]?.en || '',
     exampleTranslation: data.exampleTranslation || data.examples?.[0]?.native || data.examples?.[0]?.it || '',
+    significati: Array.isArray(data.significati) && data.significati.length > 0 ? data.significati : null,
+    tipoVerbo: data.tipoVerbo || null,
     formaBase: data.formaBase && data.formaBase.parola ? data.formaBase : null,
     formeVerbali: data.formeVerbali && (data.formeVerbali.presente || data.formeVerbali.passato) ? data.formeVerbali : null,
   };
+}
+
+export async function tokenizeSentence(
+  sentence: string,
+  targetName?: string,
+  targetLang?: string
+): Promise<string[]> {
+  try {
+    const res = await fetch('/api/tokenize-sentence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sentence, targetName, targetLang }),
+    });
+
+    if (!res.ok) {
+      return sentence.trim().split(/\s+/).filter(Boolean);
+    }
+
+    const data = await res.json();
+    if (Array.isArray(data.unita) && data.unita.length > 0) {
+      return data.unita;
+    }
+    return sentence.trim().split(/\s+/).filter(Boolean);
+  } catch (err) {
+    return sentence.trim().split(/\s+/).filter(Boolean);
+  }
 }
 
 export async function parseUnstructuredImport(content: string): Promise<any[]> {

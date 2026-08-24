@@ -131,7 +131,7 @@ export const Translator: React.FC<TranslatorProps> = ({
   };
 
   const handleWordClick = async (word: string) => {
-    const cleanWord = word.replace(/[^\w'-]/g, '').trim();
+    const cleanWord = word.trim();
     if (!cleanWord) return;
 
     setSelectedWord(cleanWord);
@@ -242,6 +242,8 @@ export const Translator: React.FC<TranslatorProps> = ({
         synonyms: [],
         exampleSource: deepDiveData?.esempi?.[0]?.en || '',
         exampleTranslation: deepDiveData?.esempi?.[0]?.it || '',
+        tipoVerbo: deepDiveData?.tipoVerbo || null,
+        formaBase: deepDiveData?.formaBase || null,
         formeVerbali: deepDiveData?.formeVerbali || null,
         origin: 'translator_lookup',
         originDetail: searchedText,
@@ -271,32 +273,72 @@ export const Translator: React.FC<TranslatorProps> = ({
 
   // Split sentence into words & whitespace for clickable tokens
   const renderClickableTokens = (text: string) => {
-    const tokens = text.split(/(\s+)/);
-    return tokens.map((token, idx) => {
-      if (/^\s+$/.test(token)) {
-        return <span key={idx}>{token}</span>;
-      }
-      const clean = token.replace(/[^\w'-]/g, '');
-      if (!clean) return <span key={idx}>{token}</span>;
-
-      const isTokenSaved = vocabItems.some((i) => i.term.toLowerCase() === clean.toLowerCase());
-
+    // If backend returned grouped semantic units (phrasal verbs, idioms, fixed collocations)
+    if (currentResult?.unita && Array.isArray(currentResult.unita) && currentResult.unita.length > 0) {
       return (
-        <button
-          key={idx}
-          onClick={() => handleWordClick(clean)}
-          className={`inline-flex items-center gap-1 font-bold px-2.5 py-1 rounded-xl border shadow-xs transition-all cursor-pointer mx-0.5 text-base sm:text-lg ${
-            isTokenSaved
-              ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-              : 'bg-[#1A1512] hover:bg-[#E8802F] hover:text-[#1A1512] text-[#F2E8D5] border-[#6B7C4F]/30'
-          }`}
-          title={`Tocca per approfondire "${clean}"`}
-        >
-          <span>{token}</span>
-          {isTokenSaved && <span className="text-xs text-[#E8802F]">★</span>}
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5 py-1">
+          {currentResult.unita.map((unit, idx) => {
+            const clean = unit.trim();
+            if (!clean) return null;
+            const isMultiWord = clean.includes(' ');
+            const isTokenSaved = vocabItems.some((i) => i.term.toLowerCase() === clean.toLowerCase());
+
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleWordClick(clean)}
+                className={`inline-flex items-center gap-1.5 font-bold px-3 py-1.5 rounded-xl border shadow-xs transition-all cursor-pointer text-sm sm:text-base ${
+                  isTokenSaved
+                    ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
+                    : isMultiWord
+                    ? 'bg-[#241D17] hover:bg-[#E8802F] hover:text-[#1A1512] text-[#F2E8D5] border-[#E8802F]/50 ring-1 ring-[#E8802F]/30'
+                    : 'bg-[#1A1512] hover:bg-[#E8802F] hover:text-[#1A1512] text-[#F2E8D5] border-[#6B7C4F]/30'
+                }`}
+                title={isMultiWord ? `Espressione / phrasal verb: tocca per approfondire "${clean}"` : `Tocca per approfondire "${clean}"`}
+              >
+                <span>{clean}</span>
+                {isMultiWord && <span className="text-[10px] opacity-75 select-none font-display">🔗</span>}
+                {isTokenSaved && <span className="text-xs text-[#E8802F]">★</span>}
+              </button>
+            );
+          })}
+        </div>
       );
-    });
+    }
+
+    // Fallback: split on whitespace
+    const tokens = text.split(/(\s+)/);
+    return (
+      <div className="flex flex-wrap items-center gap-1 py-1">
+        {tokens.map((token, idx) => {
+          if (/^\s+$/.test(token)) {
+            return null;
+          }
+          const clean = token.replace(/[^\w'-]/g, '');
+          if (!clean) return <span key={idx} className="text-[#F2E8D5]/60">{token}</span>;
+
+          const isTokenSaved = vocabItems.some((i) => i.term.toLowerCase() === clean.toLowerCase());
+
+          return (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => handleWordClick(clean)}
+              className={`inline-flex items-center gap-1 font-bold px-2.5 py-1 rounded-xl border shadow-xs transition-all cursor-pointer text-sm sm:text-base ${
+                isTokenSaved
+                  ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
+                  : 'bg-[#1A1512] hover:bg-[#E8802F] hover:text-[#1A1512] text-[#F2E8D5] border-[#6B7C4F]/30'
+              }`}
+              title={`Tocca per approfondire "${clean}"`}
+            >
+              <span>{token}</span>
+              {isTokenSaved && <span className="text-xs text-[#E8802F]">★</span>}
+            </button>
+          );
+        })}
+      </div>
+    );
   };
 
   return (
@@ -622,12 +664,78 @@ export const Translator: React.FC<TranslatorProps> = ({
                   </div>
                 )}
 
-                {/* Verb Forms Table (if verb) */}
-                {deepDiveData.formeVerbali && (
+                {/* Verb Forms Table (if verb: regular or irregular) */}
+                {(deepDiveData.tipoVerbo || deepDiveData.formeVerbali) && (
                   <VerbFormsTable
+                    tipoVerbo={deepDiveData.tipoVerbo}
                     forms={deepDiveData.formeVerbali}
+                    formaBase={deepDiveData.formaBase}
+                    currentWord={selectedWord}
                     onSelectForm={(word) => handleWordClick(word)}
                   />
+                )}
+
+                {/* Distinct Meanings (Disambiguation for Phrasal Verbs / Polysemous words searched standalone) */}
+                {deepDiveData.significati && deepDiveData.significati.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-black text-[#E8802F] uppercase font-display tracking-wider">
+                        📚 Significati e sfumature ({deepDiveData.significati.length})
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {deepDiveData.significati.map((item, sIdx) => (
+                        <div
+                          key={sIdx}
+                          className="bg-[#1A1512] p-3.5 rounded-2xl border border-[#6B7C4F]/35 space-y-2 shadow-xs"
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <span className="w-6 h-6 rounded-full bg-[#E8802F]/20 text-[#E8802F] border border-[#E8802F]/40 text-xs font-black flex items-center justify-center shrink-0 font-display">
+                              {sIdx + 1}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-sm sm:text-base font-black text-[#F2E8D5] font-display">
+                                  {item.traduzione}
+                                </span>
+                                {item.contesto && (
+                                  <span className="text-[11px] font-bold text-[#859966] bg-[#2B2622] px-2 py-0.5 rounded-md border border-[#6B7C4F]/30">
+                                    {item.contesto}
+                                  </span>
+                                )}
+                              </div>
+                              {item.spiegazione && (
+                                <p className="text-xs text-[#F2E8D5]/80 font-medium mt-1 leading-relaxed">
+                                  {item.spiegazione}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {item.esempio && (
+                            <div className="bg-[#241D17] p-2.5 rounded-xl border border-[#6B7C4F]/20 text-xs space-y-0.5 ml-8">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <p className="font-bold text-[#F2E8D5]">"{item.esempio}"</p>
+                                {hasSpeech && (
+                                  <button
+                                    type="button"
+                                    onClick={() => speakText(item.esempio, 'en-US')}
+                                    className="text-xs text-[#E8802F] hover:scale-110 cursor-pointer transition-all shrink-0"
+                                    title="Ascolta esempio"
+                                  >
+                                    🔊
+                                  </button>
+                                )}
+                              </div>
+                              {item.esempioTraduzione && (
+                                <p className="text-[#F2E8D5]/60 italic">"{item.esempioTraduzione}"</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
                 {/* Word Star Save Toggle Bar */}

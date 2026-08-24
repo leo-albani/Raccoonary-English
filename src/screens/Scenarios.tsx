@@ -988,12 +988,41 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                   </div>
                 )}
 
-                {/* Verb Forms Table (if verb) */}
-                {deepDiveData.formeVerbali && (
+                {/* Verb Forms Table (if verb: regular or irregular) */}
+                {(deepDiveData.tipoVerbo || deepDiveData.formeVerbali) && (
                   <VerbFormsTable
+                    tipoVerbo={deepDiveData.tipoVerbo}
                     forms={deepDiveData.formeVerbali}
+                    formaBase={deepDiveData.formaBase}
+                    currentWord={activeDeepDiveWord}
                     onSelectForm={(word) => handleOpenDeepDive(word)}
                   />
+                )}
+
+                {deepDiveData.significati && deepDiveData.significati.length > 0 && (
+                  <div className="space-y-2">
+                    <span className="text-[#D88A3D] font-bold block text-xs uppercase tracking-wider">
+                      Significati distinti ({deepDiveData.significati.length}):
+                    </span>
+                    <div className="space-y-2">
+                      {deepDiveData.significati.map((item: any, sIdx: number) => (
+                        <div key={sIdx} className="p-3 rounded-xl bg-[#1C1612] border border-[#3A2E26] space-y-1 text-xs">
+                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                            <span className="font-bold text-[#FAF4ED]">{sIdx + 1}. {item.traduzione}</span>
+                            {item.contesto && (
+                              <span className="text-[10px] text-[#8FA36E] bg-[#2B231D] px-1.5 py-0.5 rounded border border-[#3A2E26]">
+                                {item.contesto}
+                              </span>
+                            )}
+                          </div>
+                          {item.spiegazione && <p className="text-[#E5D7C7] text-[11px]">{item.spiegazione}</p>}
+                          {item.esempio && (
+                            <p className="text-[#D88A3D] italic text-[11px]">"{item.esempio}" {item.esempioTraduzione && <span className="text-[#A89887]">({item.esempioTraduzione})</span>}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
                 {deepDiveData.significato && (

@@ -92,6 +92,15 @@ export interface TranslationResult {
   lingua_origine: 'it' | 'en';
   traduzione_principale: string;
   alternative: string[];
+  unita?: string[];
+}
+
+export interface WordMeaningItem {
+  traduzione: string;
+  esempio: string;
+  esempioTraduzione?: string;
+  contesto?: string;
+  spiegazione?: string;
 }
 
 export interface BaseFormInfo {
@@ -113,6 +122,8 @@ export interface WordDeepDiveResult {
   definizione: string;
   nota_uso: string;
   esempi: { en: string; it: string }[];
+  significati?: WordMeaningItem[] | null;
+  tipoVerbo?: 'regolare' | 'irregolare' | null;
   formaBase?: BaseFormInfo | null;
   formeVerbali?: VerbForms | null;
   significato?: string;
@@ -129,6 +140,8 @@ export interface WordExplanationResult {
   explanation: string;
   exampleSource: string;
   exampleTranslation: string;
+  significati?: WordMeaningItem[] | null;
+  tipoVerbo?: 'regolare' | 'irregolare' | null;
   formaBase?: BaseFormInfo | null;
   formeVerbali?: VerbForms | null;
 }
@@ -149,6 +162,8 @@ export interface VocabItem {
   exampleSource: string; // clean text without HTML
   exampleTranslation: string;
   usageNote?: string; // Optional usage note or context (e.g. quando_si_usa)
+  tipoVerbo?: 'regolare' | 'irregolare' | null;
+  formaBase?: BaseFormInfo | null;
   formeVerbali?: VerbForms | null;
   origin: VocabOrigin;
   originDetail: string; // topic name or CEFR level

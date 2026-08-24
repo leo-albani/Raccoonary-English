@@ -109,6 +109,8 @@ export const ReadingSection: React.FC<ReadingSectionProps> = ({
       exampleSource: wordExplanation.exampleSource || '',
       exampleTranslation: wordExplanation.exampleTranslation || '',
       usageNote: wordExplanation.explanation || '',
+      tipoVerbo: wordExplanation.tipoVerbo || null,
+      formaBase: wordExplanation.formaBase || null,
       formeVerbali: wordExplanation.formeVerbali || null,
       origin: 'reading_word',
       originDetail: `Lettura: ${readingData.title || currentGenre}`,
@@ -490,12 +492,42 @@ export const ReadingSection: React.FC<ReadingSectionProps> = ({
                   </div>
                 )}
 
-                {/* Verb Forms Table (if verb) */}
-                {wordExplanation.formeVerbali && (
+                {/* Verb Forms Table (if verb: regular or irregular) */}
+                {(wordExplanation.tipoVerbo || wordExplanation.formeVerbali) && (
                   <VerbFormsTable
+                    tipoVerbo={wordExplanation.tipoVerbo}
                     forms={wordExplanation.formeVerbali}
+                    formaBase={wordExplanation.formaBase}
+                    currentWord={selectedWord}
                     onSelectForm={(word) => handleWordTap(word)}
                   />
+                )}
+
+                {/* Distinct Meanings if ambiguous/standalone */}
+                {wordExplanation.significati && wordExplanation.significati.length > 0 && (
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-black text-[#E8802F] uppercase tracking-wider font-display">
+                      Significati distinti ({wordExplanation.significati.length})
+                    </span>
+                    <div className="space-y-2">
+                      {wordExplanation.significati.map((item, sIdx) => (
+                        <div key={sIdx} className="bg-[#1A1512] p-3 rounded-xl border border-[#6B7C4F]/30 text-xs space-y-1">
+                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                            <span className="font-bold text-[#F2E8D5]">{sIdx + 1}. {item.traduzione}</span>
+                            {item.contesto && (
+                              <span className="text-[10px] text-[#859966] bg-[#241D17] px-1.5 py-0.5 rounded border border-[#6B7C4F]/30">
+                                {item.contesto}
+                              </span>
+                            )}
+                          </div>
+                          {item.spiegazione && <p className="text-[#F2E8D5]/75 text-[11px]">{item.spiegazione}</p>}
+                          {item.esempio && (
+                            <p className="text-[#E8802F] italic text-[11px]">"{item.esempio}" {item.esempioTraduzione && <span className="text-[#F2E8D5]/60">({item.esempioTraduzione})</span>}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
                 {wordExplanation.explanation && (
