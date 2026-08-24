@@ -312,6 +312,11 @@ export const TanaManager: React.FC<TanaManagerProps> = ({
                     >
                       {getOriginLabel(item.origin)}
                     </span>
+                    {item.formeVerbali && item.formeVerbali.presente && (
+                      <span className="bg-[#6B7C4F]/20 text-[#859966] font-bold px-2 py-0.5 rounded-md text-[11px] border border-[#6B7C4F]/30" title={`Presente: ${item.formeVerbali.presente} | Passato: ${item.formeVerbali.passato} | Participio: ${item.formeVerbali.participio}`}>
+                        ⚡ {item.formeVerbali.presente} / {item.formeVerbali.passato} / {item.formeVerbali.participio}
+                      </span>
+                    )}
                     {item.exampleSource && (
                       <span className="text-[#F2E8D5]/50 truncate max-w-xs text-[11px] italic">
                         "{item.exampleSource}"

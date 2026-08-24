@@ -94,10 +94,43 @@ export interface TranslationResult {
   alternative: string[];
 }
 
+export interface BaseFormInfo {
+  parola: string;
+  traduzione: string;
+  relazione: string;
+}
+
+export interface VerbForms {
+  presente: string;
+  traduzionePresente: string;
+  passato: string;
+  traduzionePassato: string;
+  participio: string;
+  traduzioneParticipio: string;
+}
+
 export interface WordDeepDiveResult {
   definizione: string;
   nota_uso: string;
   esempi: { en: string; it: string }[];
+  formaBase?: BaseFormInfo | null;
+  formeVerbali?: VerbForms | null;
+  significato?: string;
+  sfumature?: string;
+  collocazioni?: { target: string; native: string }[];
+  falsi_amici?: string | null;
+  ipa?: string;
+  livello?: string;
+}
+
+export interface WordExplanationResult {
+  term: string;
+  translation: string;
+  explanation: string;
+  exampleSource: string;
+  exampleTranslation: string;
+  formaBase?: BaseFormInfo | null;
+  formeVerbali?: VerbForms | null;
 }
 
 export interface PhraseDeepDiveResult {
@@ -116,6 +149,7 @@ export interface VocabItem {
   exampleSource: string; // clean text without HTML
   exampleTranslation: string;
   usageNote?: string; // Optional usage note or context (e.g. quando_si_usa)
+  formeVerbali?: VerbForms | null;
   origin: VocabOrigin;
   originDetail: string; // topic name or CEFR level
   createdAt: number;

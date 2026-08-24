@@ -1,17 +1,40 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Mascot } from '../mascot/Mascot';
 import { VocabItem, ExerciseError, AnswerEvaluationResult } from '../types';
-import { evaluateUserAnswer } from '../services/gemini';
+import { evaluateUserAnswer, generatePlausibleVocabOptions } from '../services/gemini';
 import { calculateNextReview, filterDueItems } from '../services/leitner';
 import { TanaManager } from '../components/TanaManager';
 import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../data/languages';
 import { playSound } from '../services/sound';
-import { ArrowLeft, BookOpen, Target, Sparkles, CheckCircle2, XCircle, HelpCircle, Layers, Star } from 'lucide-react';
+import { ArrowLeft, BookOpen, Target, Sparkles, CheckCircle2, XCircle, HelpCircle, Layers, Star, PenTool, CheckSquare } from 'lucide-react';
+import { VerbFormsTable } from '../components/VerbFormsTable';
 
 export type ReviewMode = 'all' | 'vocab_only' | 'errors_only';
 
+export type VerbFormType = 'presente' | 'passato' | 'participio';
+export type ExerciseFormat = 'typing' | 'multiple_choice';
+export type ExerciseDirection = 'target_to_native' | 'native_to_target';
+
+const COMBINATIONS: Array<{ direction: ExerciseDirection; format: ExerciseFormat }> = [
+  { direction: 'target_to_native', format: 'typing' },
+  { direction: 'target_to_native', format: 'multiple_choice' },
+  { direction: 'native_to_target', format: 'typing' },
+  { direction: 'native_to_target', format: 'multiple_choice' },
+];
+
 type ReviewSessionItem =
-  | { kind: 'vocab'; item: VocabItem }
+  | {
+      kind: 'vocab';
+      item: VocabItem;
+      format: ExerciseFormat;
+      direction: ExerciseDirection;
+      selectedVerbForm?: {
+        formType: VerbFormType;
+        label: string;
+        targetTerm: string;
+        targetTranslation: string;
+      };
+    }
   | { kind: 'error'; item: ExerciseError };
 
 interface MemorizationProps {
@@ -45,24 +68,73 @@ export const Memorization: React.FC<MemorizationProps> = ({
   const dueVocab = useMemo(() => filterDueItems(vocabItems, 20), [vocabItems]);
   const dueErrors = useMemo(() => filterDueItems(exerciseErrors, 20), [exerciseErrors]);
 
+  const buildVocabReviewItem = (item: VocabItem, index: number): ReviewSessionItem => {
+    const combo = COMBINATIONS[index % COMBINATIONS.length];
+    let selectedVerbForm = undefined;
+
+    if (
+      item.formeVerbali &&
+      (item.formeVerbali.presente || item.formeVerbali.passato || item.formeVerbali.participio)
+    ) {
+      const forms: Array<{ formType: VerbFormType; label: string; targetTerm: string; targetTranslation: string }> = [];
+      if (item.formeVerbali.presente) {
+        forms.push({
+          formType: 'presente',
+          label: 'Presente / Forma Base',
+          targetTerm: item.formeVerbali.presente,
+          targetTranslation: item.formeVerbali.traduzionePresente || item.translation,
+        });
+      }
+      if (item.formeVerbali.passato) {
+        forms.push({
+          formType: 'passato',
+          label: 'Passato Semplice (Simple Past)',
+          targetTerm: item.formeVerbali.passato,
+          targetTranslation: item.formeVerbali.traduzionePassato || item.translation,
+        });
+      }
+      if (item.formeVerbali.participio) {
+        forms.push({
+          formType: 'participio',
+          label: 'Participio Passato (Past Participle)',
+          targetTerm: item.formeVerbali.participio,
+          targetTranslation: item.formeVerbali.traduzioneParticipio || item.translation,
+        });
+      }
+
+      if (forms.length > 0) {
+        selectedVerbForm = forms[Math.floor(Math.random() * forms.length)];
+      }
+    }
+
+    return {
+      kind: 'vocab',
+      item,
+      format: combo.format,
+      direction: combo.direction,
+      selectedVerbForm,
+    };
+  };
+
   const sessionPool: ReviewSessionItem[] = useMemo(() => {
     if (reviewMode === 'vocab_only') {
-      return dueVocab.map((item) => ({ kind: 'vocab', item }));
+      return dueVocab.map((item, idx) => buildVocabReviewItem(item, idx));
     }
     if (reviewMode === 'errors_only') {
       return dueErrors.map((item) => ({ kind: 'error', item }));
     }
     // 'all': combine and shuffle
-    const combined: ReviewSessionItem[] = [
-      ...dueVocab.map((item) => ({ kind: 'vocab' as const, item })),
-      ...dueErrors.map((item) => ({ kind: 'error' as const, item })),
-    ];
+    const vocabSessionItems = dueVocab.map((item, idx) => buildVocabReviewItem(item, idx));
+    const errorSessionItems = dueErrors.map((item) => ({ kind: 'error' as const, item }));
+    const combined: ReviewSessionItem[] = [...vocabSessionItems, ...errorSessionItems];
     return combined.sort(() => 0.5 - Math.random()).slice(0, 20);
-  }, [reviewMode, dueVocab, dueErrors]);
+  }, [reviewMode, dueVocab, dueErrors, sessionStarted]);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [userTypedAnswer, setUserTypedAnswer] = useState('');
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
+  const [vocabOptions, setVocabOptions] = useState<string[]>([]);
+  const [isLoadingOptions, setIsLoadingOptions] = useState(false);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [evaluation, setEvaluation] = useState<AnswerEvaluationResult | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
@@ -268,44 +340,99 @@ export const Memorization: React.FC<MemorizationProps> = ({
   const isVocab = currentSessionItem.kind === 'vocab';
   const vocab = isVocab ? currentSessionItem.item : null;
   const error = !isVocab ? currentSessionItem.item : null;
+  const selectedVerbForm = isVocab ? currentSessionItem.selectedVerbForm : undefined;
+  const isTargetToNative = isVocab ? currentSessionItem.direction === 'target_to_native' : true;
+  const isMultipleChoice = isVocab
+    ? currentSessionItem.format === 'multiple_choice'
+    : Boolean(error?.opzioni && error.opzioni.length >= 2);
 
-  // For Vocab: 50/50 direction
-  const isTermToTranslation = Boolean(currentIndex % 2 === 0);
+  let promptText = '';
+  let targetAnswer = '';
+  let exampleText = '';
+  let promptDirectionLabel = '';
 
-  const promptText = isVocab
-    ? isTermToTranslation
-      ? vocab!.term
-      : vocab!.translation
-    : error!.domanda;
+  if (isVocab && vocab) {
+    if (selectedVerbForm) {
+      if (isTargetToNative) {
+        promptText = selectedVerbForm.targetTerm;
+        targetAnswer = selectedVerbForm.targetTranslation;
+        promptDirectionLabel = `Verbo (${selectedVerbForm.label}) ➔ Traduci in italiano`;
+      } else {
+        promptText = `${selectedVerbForm.targetTranslation} (${selectedVerbForm.label})`;
+        targetAnswer = selectedVerbForm.targetTerm;
+        promptDirectionLabel = `Verbo (${selectedVerbForm.label}) ➔ Traduci in lingua`;
+      }
+      exampleText = vocab.exampleSource || '';
+    } else {
+      if (isTargetToNative) {
+        promptText = vocab.term;
+        targetAnswer = vocab.translation;
+        promptDirectionLabel = 'Traduci in italiano';
+      } else {
+        promptText = vocab.translation;
+        targetAnswer = vocab.term;
+        promptDirectionLabel = 'Traduci in lingua originale';
+      }
+      exampleText = isTargetToNative ? vocab.exampleSource : vocab.exampleTranslation;
+    }
+  } else if (error) {
+    promptText = error.domanda;
+    targetAnswer = error.rispostaCorretta;
+    exampleText = error.spiegazione;
+    promptDirectionLabel = `Errore Esercizio • ${error.argomentoRiferimento}`;
+  }
 
-  const targetAnswer = isVocab
-    ? isTermToTranslation
-      ? vocab!.translation
-      : vocab!.term
-    : error!.rispostaCorretta;
+  // Load options for multiple choice dynamically using plausible distractors
+  useEffect(() => {
+    let isMounted = true;
+    setUserTypedAnswer('');
+    setSelectedOption(null);
+    setEvaluation(null);
 
-  const exampleText = isVocab
-    ? isTermToTranslation
-      ? vocab!.exampleSource
-      : vocab!.exampleTranslation
-    : error!.spiegazione;
+    if (!sessionStarted || !currentSessionItem) {
+      setVocabOptions([]);
+      setIsLoadingOptions(false);
+      return;
+    }
 
-  // Options for multiple choice (if provided in error or generated for vocab)
-  const options = useMemo(() => {
+    if (currentSessionItem.kind === 'vocab' && currentSessionItem.format === 'multiple_choice') {
+      setIsLoadingOptions(true);
+      const isT2N = currentSessionItem.direction === 'target_to_native';
+      const fallbackPool = vocabItems.map((v) => (isT2N ? v.translation : v.term));
+
+      generatePlausibleVocabOptions(promptText, targetAnswer, fallbackPool)
+        .then((opts) => {
+          if (isMounted) {
+            setVocabOptions(opts);
+            setIsLoadingOptions(false);
+          }
+        })
+        .catch(() => {
+          if (isMounted) {
+            setIsLoadingOptions(false);
+          }
+        });
+    } else {
+      setVocabOptions([]);
+      setIsLoadingOptions(false);
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [currentIndex, sessionStarted, currentSessionItem?.kind, promptText, targetAnswer]);
+
+  const displayedOptions = useMemo(() => {
     if (!isVocab && error?.opzioni && error.opzioni.length > 1) {
       return [...error.opzioni];
     }
-    if (isVocab) {
-      const others = vocabItems.filter((i) => i.id !== vocab!.id);
-      const d1 = others[0] ? (isTermToTranslation ? others[0].translation : others[0].term) : 'casa';
-      const d2 = others[1] ? (isTermToTranslation ? others[1].translation : others[1].term) : 'lavoro';
-      const d3 = others[2] ? (isTermToTranslation ? others[2].translation : others[2].term) : 'tempo';
-      return [targetAnswer, d1, d2, d3].sort(() => 0.5 - Math.random());
+    if (isVocab && isMultipleChoice) {
+      return vocabOptions;
     }
     return [];
-  }, [currentSessionItem, isTermToTranslation, targetAnswer]);
+  }, [isVocab, isMultipleChoice, vocabOptions, error]);
 
-  const hasOptions = options.length >= 2;
+  const hasOptions = displayedOptions.length >= 2;
 
   const handleSubmit = async (answerToCheck?: string) => {
     const answer = answerToCheck !== undefined ? answerToCheck : userTypedAnswer;
@@ -317,14 +444,21 @@ export const Memorization: React.FC<MemorizationProps> = ({
       let feedbackExplanation = '';
 
       if (isVocab) {
-        const result = await evaluateUserAnswer(
-          promptText,
-          targetAnswer,
-          answer,
-          isTermToTranslation ? vocab!.synonyms : []
-        );
-        isCorrect = result.corretto;
-        feedbackExplanation = result.spiegazione;
+        if (isMultipleChoice) {
+          isCorrect = answer.trim().toLowerCase() === targetAnswer.trim().toLowerCase();
+          feedbackExplanation = isCorrect
+            ? `Esatto! "${promptText}" corrisponde a "${targetAnswer}".`
+            : `Non esattamente. "${promptText}" corrisponde a "${targetAnswer}".`;
+        } else {
+          const result = await evaluateUserAnswer(
+            promptText,
+            targetAnswer,
+            answer,
+            isTargetToNative ? (vocab?.synonyms || []) : []
+          );
+          isCorrect = result.corretto;
+          feedbackExplanation = result.spiegazione;
+        }
       } else {
         // Direct or normalized match for exercise error
         isCorrect = answer.trim().toLowerCase() === targetAnswer.trim().toLowerCase();
@@ -502,16 +636,29 @@ export const Memorization: React.FC<MemorizationProps> = ({
           <span className="badge-leaf bg-[#C99A3D] text-[#1A1512] font-black">
             Box Leitner {isVocab ? vocab!.box : error!.box}
           </span>
-          <span className="text-[11px] font-bold text-[#859966] bg-[#6B7C4F]/20 border border-[#6B7C4F]/40 px-2.5 py-0.5 rounded-full font-display uppercase">
+          <span className="text-[11px] font-bold text-[#859966] bg-[#6B7C4F]/20 border border-[#6B7C4F]/40 px-2.5 py-0.5 rounded-full font-display">
             {isVocab
-              ? 'Vocabolario'
-              : `Errore Esercizio • ${error!.argomentoRiferimento}`}
+              ? isTargetToNative ? '🇬🇧 ➔ 🇮🇹 Italiano' : '🇮🇹 ➔ 🇬🇧 Originale'
+              : `Errore • ${error!.argomentoRiferimento}`}
+          </span>
+          <span className="text-[11px] font-bold text-[#E8802F] bg-[#E8802F]/15 border border-[#E8802F]/30 px-2.5 py-0.5 rounded-full font-display flex items-center gap-1">
+            {isMultipleChoice ? (
+              <>
+                <CheckSquare className="w-3 h-3" />
+                <span>Scelta multipla</span>
+              </>
+            ) : (
+              <>
+                <PenTool className="w-3 h-3" />
+                <span>Formato libero</span>
+              </>
+            )}
           </span>
         </div>
 
         <div>
           <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#859966] font-display">
-            {isVocab ? 'Termine da tradurre' : 'Domanda / Esercizio'}
+            {isVocab ? promptDirectionLabel : 'Domanda / Esercizio'}
           </span>
           <h3 className="text-2xl sm:text-3xl font-black font-display text-[#F2E8D5] mt-1 tracking-tight leading-snug">
             {promptText}
@@ -530,31 +677,37 @@ export const Memorization: React.FC<MemorizationProps> = ({
         <div className="space-y-3">
           {hasOptions ? (
             <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {options.map((opt, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setSelectedOption(opt)}
-                    disabled={isEvaluating}
-                    className={`p-4 rounded-2xl text-left font-bold font-display text-sm border-2 transition-all flex items-center justify-between cursor-pointer ${
-                      selectedOption === opt
-                        ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-                        : 'bg-[#1A1512] border-[#6B7C4F]/30 hover:border-[#E8802F] text-[#F2E8D5]'
-                    }`}
-                  >
-                    <span className="pr-2">{opt}</span>
-                    <span className={`text-xs font-display font-extrabold shrink-0 ${selectedOption === opt ? 'text-[#E8802F]' : 'text-[#859966]'}`}>
-                      {selectedOption === opt ? '✓ Selezionato' : 'Scegli'}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              {isLoadingOptions ? (
+                <div className="p-8 text-center bg-[#1A1512] rounded-2xl border border-[#6B7C4F]/30 text-[#859966] font-bold text-sm animate-pulse">
+                  Caricamento opzioni plausibili...
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {displayedOptions.map((opt, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedOption(opt)}
+                      disabled={isEvaluating}
+                      className={`p-4 rounded-2xl text-left font-bold font-display text-sm border-2 transition-all flex items-center justify-between cursor-pointer ${
+                        selectedOption === opt
+                          ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
+                          : 'bg-[#1A1512] border-[#6B7C4F]/30 hover:border-[#E8802F] text-[#F2E8D5]'
+                      }`}
+                    >
+                      <span className="pr-2">{opt}</span>
+                      <span className={`text-xs font-display font-extrabold shrink-0 ${selectedOption === opt ? 'text-[#E8802F]' : 'text-[#859966]'}`}>
+                        {selectedOption === opt ? '✓ Selezionato' : 'Scegli'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <button
                 type="button"
                 onClick={() => selectedOption && handleSubmit(selectedOption)}
-                disabled={!selectedOption || isEvaluating}
+                disabled={!selectedOption || isEvaluating || isLoadingOptions}
                 className="btn-zucca w-full py-4 text-base disabled:opacity-40 cursor-pointer font-black shadow-md"
               >
                 {isEvaluating ? 'Verifico...' : 'Conferma risposta ⚡'}
@@ -567,7 +720,7 @@ export const Memorization: React.FC<MemorizationProps> = ({
                 value={userTypedAnswer}
                 onChange={(e) => setUserTypedAnswer(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-                placeholder="Scrivi qui la risposta..."
+                placeholder={isTargetToNative ? "Scrivi la traduzione in italiano..." : "Scrivi la traduzione in inglese..."}
                 disabled={isEvaluating}
                 autoFocus
                 className="w-full p-4 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/40 focus:border-[#E8802F] focus:outline-none text-base text-[#F2E8D5] placeholder-[#F2E8D5]/40 font-medium shadow-sm transition-all"
@@ -622,6 +775,12 @@ export const Memorization: React.FC<MemorizationProps> = ({
               {targetAnswer}
             </span>
           </div>
+
+          {isVocab && vocab?.formeVerbali && (
+            <div className="pt-1 text-left">
+              <VerbFormsTable forms={vocab.formeVerbali} />
+            </div>
+          )}
 
           <button
             type="button"

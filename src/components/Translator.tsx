@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { PhraseDeepDiveResult, TranslationResult, VocabItem, WordDeepDiveResult } from '../types';
 import { getPhraseDeepDive, getWordDeepDive, translateText } from '../services/gemini';
 import { Mascot } from '../mascot/Mascot';
+import { VerbFormsTable } from './VerbFormsTable';
 
 interface TranslatorProps {
   vocabItems: VocabItem[];
@@ -241,6 +242,7 @@ export const Translator: React.FC<TranslatorProps> = ({
         synonyms: [],
         exampleSource: deepDiveData?.esempi?.[0]?.en || '',
         exampleTranslation: deepDiveData?.esempi?.[0]?.it || '',
+        formeVerbali: deepDiveData?.formeVerbali || null,
         origin: 'translator_lookup',
         originDetail: searchedText,
         createdAt: Date.now(),
@@ -587,6 +589,47 @@ export const Translator: React.FC<TranslatorProps> = ({
               </div>
             ) : deepDiveData ? (
               <div className="space-y-4">
+                {/* Base Form Info Row (if conjugated/inflected form) */}
+                {deepDiveData.formaBase && deepDiveData.formaBase.parola && (
+                  <div className="bg-[#241D17] p-3.5 rounded-2xl border border-[#E8802F]/50 flex items-center justify-between gap-3 animate-fade-in shadow-xs">
+                    <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-sm text-[#F2E8D5] leading-relaxed">
+                      <span className="text-base select-none">🔤</span>
+                      <span className="font-extrabold text-[#E8802F]">{selectedWord}</span>
+                      <span className="text-[#F2E8D5]/85 font-medium">
+                        {(() => {
+                          const rel = (deepDiveData.formaBase.relazione || 'forma di').trim();
+                          let cleanRel = rel.replace(/^è\s+/i, '');
+                          if (!/^(il|la|lo|l'|i|gli|le|un|una|uno)\s+/i.test(cleanRel)) {
+                            const isFeminine = /^(terza|forma|declinazione|coniugazione)\b/i.test(cleanRel);
+                            cleanRel = `${isFeminine ? 'la' : 'il'} ${cleanRel}`;
+                          }
+                          return `è ${cleanRel}`;
+                        })()}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleWordClick(deepDiveData.formaBase!.parola)}
+                        className="inline-flex items-center gap-1 font-bold text-[#E8802F] hover:underline cursor-pointer bg-[#E8802F]/20 hover:bg-[#E8802F]/30 px-2.5 py-1 rounded-xl border border-[#E8802F]/40 transition-all ml-1"
+                        title={`Apri approfondimento per la forma base "${deepDiveData.formaBase.parola}"`}
+                      >
+                        <span className="font-black underline underline-offset-2">{deepDiveData.formaBase.parola}</span>
+                        {deepDiveData.formaBase.traduzione && (
+                          <span className="text-[#859966] font-normal">({deepDiveData.formaBase.traduzione})</span>
+                        )}
+                        <span className="text-xs">↗</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Verb Forms Table (if verb) */}
+                {deepDiveData.formeVerbali && (
+                  <VerbFormsTable
+                    forms={deepDiveData.formeVerbali}
+                    onSelectForm={(word) => handleWordClick(word)}
+                  />
+                )}
+
                 {/* Word Star Save Toggle Bar */}
                 <div className="bg-[#1A1512] p-3.5 rounded-2xl border border-[#6B7C4F]/30 flex items-center justify-between gap-3">
                   <div className="space-y-0.5">

@@ -1,5 +1,81 @@
-import { AnswerEvaluationResult, Exercise, PhraseDeepDiveResult, ReadingText, ReadingQuestion, CEFRLevel, TranslationResult, WordDeepDiveResult, ScenarioContent } from '../types';
+import { AnswerEvaluationResult, Exercise, PhraseDeepDiveResult, ReadingText, ReadingQuestion, CEFRLevel, TranslationResult, WordDeepDiveResult, WordExplanationResult, ScenarioContent } from '../types';
 import { SEED_SCENARIOS } from '../data/scenarioSeeds';
+
+const distractorsCache = new Map<string, string[]>();
+
+export async function getVocabDistractors(
+  term: string,
+  translation: string
+): Promise<string[]> {
+  const cacheKey = `${term.trim().toLowerCase()}___${translation.trim().toLowerCase()}`;
+  if (distractorsCache.has(cacheKey)) {
+    return distractorsCache.get(cacheKey)!;
+  }
+
+  try {
+    const res = await fetch('/api/generate-vocab-distractors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ term, translation }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Server returned status ${res.status}`);
+    }
+
+    const data = await res.json();
+    const result = Array.isArray(data.opzioniSbagliate) ? data.opzioniSbagliate : [];
+    if (result.length > 0) {
+      distractorsCache.set(cacheKey, result);
+    }
+    return result;
+  } catch (err) {
+    console.warn('Failed to fetch plausible distractors:', err);
+    return [];
+  }
+}
+
+export async function generatePlausibleVocabOptions(
+  term: string,
+  correctAnswer: string,
+  fallbackPool: string[] = []
+): Promise<string[]> {
+  const distractors = await getVocabDistractors(term, correctAnswer);
+  const cleanCorrect = correctAnswer.trim().toLowerCase();
+  
+  let validDistractors = distractors.filter(
+    (d) => d.trim().toLowerCase() !== cleanCorrect
+  );
+
+  // If AI gave fewer than 3 distractors, backfill from pool
+  if (validDistractors.length < 3 && fallbackPool.length > 0) {
+    for (const item of fallbackPool) {
+      if (
+        item &&
+        item.trim().toLowerCase() !== cleanCorrect &&
+        !validDistractors.some((vd) => vd.trim().toLowerCase() === item.trim().toLowerCase())
+      ) {
+        validDistractors.push(item);
+        if (validDistractors.length >= 3) break;
+      }
+    }
+  }
+
+  // Final emergency fallback if pool was also empty
+  const emergencyFallback = ['Tempo', 'Città', 'Mondo', 'Strada', 'Lavoro', 'Casa', 'Libro', 'Persona', 'Giorno'];
+  for (const ef of emergencyFallback) {
+    if (validDistractors.length >= 3) break;
+    if (
+      ef.trim().toLowerCase() !== cleanCorrect &&
+      !validDistractors.some((vd) => vd.trim().toLowerCase() === ef.trim().toLowerCase())
+    ) {
+      validDistractors.push(ef);
+    }
+  }
+
+  const options = [correctAnswer, ...validDistractors.slice(0, 3)].sort(() => 0.5 - Math.random());
+  return options;
+}
 
 export async function evaluateUserAnswer(
   term: string,
@@ -237,13 +313,7 @@ export async function explainWordInContext(
   contextSentence: string = '',
   nativeName?: string,
   targetName?: string
-): Promise<{
-  term: string;
-  translation: string;
-  explanation: string;
-  exampleSource: string;
-  exampleTranslation: string;
-}> {
+): Promise<WordExplanationResult> {
   const res = await fetch('/api/explain-word', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -254,7 +324,16 @@ export async function explainWordInContext(
     throw new Error('Spiegazione non disponibile.');
   }
 
-  return await res.json();
+  const data = await res.json();
+  return {
+    term: data.term || data.word || word,
+    translation: data.translation || '',
+    explanation: data.explanation || data.definition || data.notes || '',
+    exampleSource: data.exampleSource || data.examples?.[0]?.target || data.examples?.[0]?.en || '',
+    exampleTranslation: data.exampleTranslation || data.examples?.[0]?.native || data.examples?.[0]?.it || '',
+    formaBase: data.formaBase && data.formaBase.parola ? data.formaBase : null,
+    formeVerbali: data.formeVerbali && (data.formeVerbali.presente || data.formeVerbali.passato) ? data.formeVerbali : null,
+  };
 }
 
 export async function parseUnstructuredImport(content: string): Promise<any[]> {

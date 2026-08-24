@@ -384,6 +384,45 @@ Rispondi SOLO in formato JSON con la seguente struttura:
   }
 });
 
+// API 1.5: Generate Plausible Distractors for Vocab Quizzes
+router.post("/generate-vocab-distractors", async (req, res) => {
+  try {
+    const { term, translation } = req.body;
+
+    if (!term || !translation) {
+      return res.status(400).json({ error: "Missing required fields (term, translation)" });
+    }
+
+    const ai = getGeminiClient();
+    const prompt = `Genera 3 opzioni sbagliate ma plausibili per la traduzione di "${term}" (risposta corretta: "${translation}").
+Le opzioni sbagliate devono appartenere alla stessa categoria semantica o parte del discorso della risposta corretta, abbastanza vicine da richiedere una reale conoscenza della parola per scartarle — mai parole a caso e palesemente fuori contesto.
+Esempio: per "table" (tavolo), buone alternative sono altri mobili come "sedia", "armadio", "scaffale" — non parole senza relazione come "mare" o "voce".
+Rispondi SOLO in JSON: {"opzioniSbagliate": ["...", "...", "..."]}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.6-flash",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+      },
+    });
+
+    const rawText = response.text || "{}";
+    const parsed = JSON.parse(cleanJsonOutput(rawText));
+    const rawOptions = Array.isArray(parsed.opzioniSbagliate) ? parsed.opzioniSbagliate : [];
+    const cleanTranslation = String(translation).trim().toLowerCase();
+    const filteredOptions = rawOptions
+      .map((opt: any) => (typeof opt === "string" ? opt.trim() : ""))
+      .filter((opt: string) => opt.length > 0 && opt.toLowerCase() !== cleanTranslation)
+      .slice(0, 3);
+
+    res.json({ opzioniSbagliate: filteredOptions });
+  } catch (err: any) {
+    console.error("Error generating vocab distractors:", err);
+    res.status(500).json({ error: err.message || "Failed to generate distractors", opzioniSbagliate: [] });
+  }
+});
+
 // Helper: Fallback Grammar Exercises (10 varied questions)
 function getFallbackGrammarExercises(topicName: string, level: string = "A1") {
   return [
@@ -784,16 +823,36 @@ Fornisci:
 - Definizione semplice e chiara in ${nativeName}
 - 2 frasi d'esempio con traduzione
 - Eventuali sinonimi o falsi amici degni di nota
+- Se la parola è una forma coniugata o flessa (es. un tempo verbale, un plurale, un comparativo), identifica anche la forma base e il tipo di forma cercata (es. "passato semplice di", "participio passato di", "plurale di", "comparativo di").
+Se la parola è già nella sua forma base, ometti questo campo.
+- Se la parola riguarda un verbo (o la sua forma base è un verbo), genera anche le sue tre forme essenziali (presente, passato semplice, participio passato) con traduzione italiana per ciascuna.
 
-Rispondi SOLO in JSON:
+Rispondi SOLO in JSON, aggiungendo i campi "formaBase" e "formeVerbali" quando applicabili:
 {
   "word": "${word}",
+  "term": "${word}",
   "translation": "...",
   "partOfSpeech": "...",
   "definition": "...",
+  "explanation": "...",
+  "exampleSource": "frase d'esempio in ${targetName}",
+  "exampleTranslation": "traduzione esempio in ${nativeName}",
   "examples": [
-    { "target": "frase in ${targetName}", "native": "traduzione in ${nativeName}" }
+    { "target": "frase in ${targetName}", "native": "traduzione in ${nativeName}", "en": "frase in ${targetName}", "it": "traduzione in ${nativeName}" }
   ],
+  "formaBase": {
+    "parola": "forma base (es. infinito per i verbi, singolare per i nomi, aggettivo base per i comparativi)",
+    "traduzione": "traduzione della forma base in ${nativeName}",
+    "relazione": "tipo di forma cercata (es. passato semplice di, participio passato di, plurale di, comparativo di)"
+  } | null,
+  "formeVerbali": {
+    "presente": "forma presente/base in ${targetName}",
+    "traduzionePresente": "traduzione presente in ${nativeName}",
+    "passato": "forma passato semplice (past simple) in ${targetName}",
+    "traduzionePassato": "traduzione passato in ${nativeName}",
+    "participio": "forma participio passato (past participle) in ${targetName}",
+    "traduzioneParticipio": "traduzione participio in ${nativeName}"
+  } | null,
   "notes": "eventuale nota utile o falso amico"
 }`;
 
@@ -806,7 +865,36 @@ Rispondi SOLO in JSON:
     });
 
     const rawText = response.text || "{}";
-    res.json(JSON.parse(cleanJsonOutput(rawText)));
+    const parsed = JSON.parse(cleanJsonOutput(rawText));
+    
+    // Normalize format
+    const result = {
+      word: parsed.word || parsed.term || word,
+      term: parsed.term || parsed.word || word,
+      translation: parsed.translation || "",
+      partOfSpeech: parsed.partOfSpeech || "",
+      definition: parsed.definition || parsed.explanation || "",
+      explanation: parsed.explanation || parsed.definition || parsed.notes || "",
+      exampleSource: parsed.exampleSource || parsed.examples?.[0]?.target || parsed.examples?.[0]?.en || "",
+      exampleTranslation: parsed.exampleTranslation || parsed.examples?.[0]?.native || parsed.examples?.[0]?.it || "",
+      examples: Array.isArray(parsed.examples) ? parsed.examples : [],
+      formaBase: parsed.formaBase && parsed.formaBase.parola ? {
+        parola: parsed.formaBase.parola,
+        traduzione: parsed.formaBase.traduzione || "",
+        relazione: parsed.formaBase.relazione || "forma di",
+      } : null,
+      formeVerbali: parsed.formeVerbali && (parsed.formeVerbali.presente || parsed.formeVerbali.passato) ? {
+        presente: parsed.formeVerbali.presente || "",
+        traduzionePresente: parsed.formeVerbali.traduzionePresente || "",
+        passato: parsed.formeVerbali.passato || "",
+        traduzionePassato: parsed.formeVerbali.traduzionePassato || "",
+        participio: parsed.formeVerbali.participio || "",
+        traduzioneParticipio: parsed.formeVerbali.traduzioneParticipio || "",
+      } : null,
+      notes: parsed.notes || "",
+    };
+
+    res.json(result);
   } catch (err: any) {
     console.error("Error explaining word:", err);
     res.status(500).json({ error: err.message || "Failed to explain word" });
@@ -926,25 +1014,43 @@ La spiegazione deve essere rivolta a una persona di madrelingua ${nativeName} ($
 Includi:
 1. "ipa": trascrizione fonetica IPA.
 2. "livello": stima CEFR (A1, A2, B1, B2, C1, C2).
-3. "significato": spiegazione chiara del significato principale in ${nativeName}.
-4. "sfumature": spiegazione di quando e come si usa, registro (formale/colloquiale/slang), differenze con parole simili.
+3. "significato" o "definizione": spiegazione chiara del significato principale in ${nativeName}.
+4. "sfumature" o "nota_uso": spiegazione di quando e come si usa, registro (formale/colloquiale/slang), differenze con parole simili.
 5. "collocazioni": 3-4 espressioni o collocazioni tipiche con questa parola (con traduzione in ${nativeName}).
 6. "falsi_amici": se rilevante per chi parla ${nativeName}, altrimenti null.
-7. "esempi": 2-3 frasi d'esempio con traduzione a fronte.
+7. "esempi": 2-3 frasi d'esempio con proprietà "en" (target) e "it" (native).
+8. "formaBase": Se la parola è una forma coniugata o flessa (es. un tempo verbale come passato semplice, participio passato, terza persona singolare, gerundio, un plurale, un comparativo o superlativo), identifica anche la forma base (l'infinito per i verbi, il singolare per i nomi, l'aggettivo semplice per i comparativi) e il tipo di forma cercata (es. "passato semplice di", "participio passato di", "terza persona singolare di", "plurale di", "comparativo di").
+Se la parola è già nella sua forma base, ometti questo campo o impostalo a null.
+9. "formeVerbali": Se la parola cercata (o la sua forma base) è un verbo, genera anche le sue tre forme essenziali (presente/forma base, passato semplice, participio passato) con traduzione italiana per ciascuna. Se non è un verbo, ometti questo campo o impostalo a null.
 
 Rispondi SOLO in JSON con la struttura esatta:
 {
+  "definizione": "...",
+  "significato": "...",
+  "nota_uso": "...",
+  "sfumature": "...",
   "ipa": "/.../",
   "livello": "B1",
-  "significato": "...",
-  "sfumature": "...",
   "collocazioni": [
     { "target": "...", "native": "..." }
   ],
-  "falsi_amici": "..." o null,
+  "falsi_amici": null,
   "esempi": [
-    { "target": "...", "native": "..." }
-  ]
+    { "en": "...", "it": "..." }
+  ],
+  "formaBase": {
+    "parola": "forma base (es. infinito, singolare)",
+    "traduzione": "traduzione della forma base",
+    "relazione": "es. passato semplice di, participio passato di, plurale di, comparativo di"
+  } | null,
+  "formeVerbali": {
+    "presente": "forma presente/base in ${targetName}",
+    "traduzionePresente": "traduzione presente in ${nativeName}",
+    "passato": "forma passato semplice in ${targetName}",
+    "traduzionePassato": "traduzione passato in ${nativeName}",
+    "participio": "forma participio passato in ${targetName}",
+    "traduzioneParticipio": "traduzione participio in ${nativeName}"
+  } | null
 }`;
 
     const response = await ai.models.generateContent({
@@ -956,7 +1062,41 @@ Rispondi SOLO in JSON con la struttura esatta:
     });
 
     const rawText = response.text || "{}";
-    res.json(JSON.parse(cleanJsonOutput(rawText)));
+    const parsed = JSON.parse(cleanJsonOutput(rawText));
+
+    const normalizedExamples = (Array.isArray(parsed.esempi) ? parsed.esempi : []).map((ex: any) => ({
+      en: ex.en || ex.target || "",
+      it: ex.it || ex.native || "",
+      target: ex.target || ex.en || "",
+      native: ex.native || ex.it || "",
+    }));
+
+    const result = {
+      definizione: parsed.definizione || parsed.significato || "",
+      significato: parsed.significato || parsed.definizione || "",
+      nota_uso: parsed.nota_uso || parsed.sfumature || "",
+      sfumature: parsed.sfumature || parsed.nota_uso || "",
+      ipa: parsed.ipa || "",
+      livello: parsed.livello || "A2",
+      collocazioni: Array.isArray(parsed.collocazioni) ? parsed.collocazioni : [],
+      falsi_amici: parsed.falsi_amici || null,
+      esempi: normalizedExamples,
+      formaBase: parsed.formaBase && parsed.formaBase.parola ? {
+        parola: parsed.formaBase.parola,
+        traduzione: parsed.formaBase.traduzione || "",
+        relazione: parsed.formaBase.relazione || "forma di",
+      } : null,
+      formeVerbali: parsed.formeVerbali && (parsed.formeVerbali.presente || parsed.formeVerbali.passato) ? {
+        presente: parsed.formeVerbali.presente || "",
+        traduzionePresente: parsed.formeVerbali.traduzionePresente || "",
+        passato: parsed.formeVerbali.passato || "",
+        traduzionePassato: parsed.formeVerbali.traduzionePassato || "",
+        participio: parsed.formeVerbali.participio || "",
+        traduzioneParticipio: parsed.formeVerbali.traduzioneParticipio || "",
+      } : null,
+    };
+
+    res.json(result);
   } catch (err: any) {
     console.error("Error getting word deep dive:", err);
     res.status(500).json({ error: err.message || "Failed to get deep dive" });

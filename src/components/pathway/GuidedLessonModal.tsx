@@ -1,12 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { X, Volume2, Star, Check, Sparkles, AlertCircle, ArrowRight, RotateCcw } from 'lucide-react';
+import { X, Volume2, Star, Check, Sparkles, AlertCircle, ArrowRight, RotateCcw, PenTool, CheckSquare } from 'lucide-react';
 import { Mascot } from '../../mascot/Mascot';
 import { LessonItem, UserProfile, VocabItem, ExerciseError, GrammarTopic, GrammarTopicProgress, CEFRLevel, Exercise, ReadingText } from '../../types';
 import { GRAMMAR_SYLLABUS } from '../../data/grammarSyllabus';
 import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../../data/languages';
-import { generateGrammarExercises, generateReadingText, explainWordInContext, generateSuggestedVocab } from '../../services/gemini';
+import { generateGrammarExercises, generateReadingText, explainWordInContext, generateSuggestedVocab, evaluateUserAnswer, generatePlausibleVocabOptions } from '../../services/gemini';
 import { playSound } from '../../services/sound';
 import { ReadingSection } from '../reading/ReadingSection';
+
+export type ExerciseFormat = 'typing' | 'multiple_choice';
+export type ExerciseDirection = 'target_to_native' | 'native_to_target';
+
+export interface GuidedVocabExercise {
+  vocab: VocabItem;
+  direction: ExerciseDirection;
+  format: ExerciseFormat;
+  promptText: string;
+  targetAnswer: string;
+  promptDirectionLabel: string;
+}
+
+const COMBINATIONS: Array<{ direction: ExerciseDirection; format: ExerciseFormat }> = [
+  { direction: 'target_to_native', format: 'typing' },
+  { direction: 'target_to_native', format: 'multiple_choice' },
+  { direction: 'native_to_target', format: 'typing' },
+  { direction: 'native_to_target', format: 'multiple_choice' },
+];
 
 interface GuidedLessonModalProps {
   lesson: LessonItem;
@@ -50,8 +69,12 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
 
   // Vocab Lesson State
   const [vocabList, setVocabList] = useState<VocabItem[]>([]);
+  const [vocabExercises, setVocabExercises] = useState<GuidedVocabExercise[]>([]);
   const [vocabIndex, setVocabIndex] = useState(0);
   const [selectedVocabOption, setSelectedVocabOption] = useState<string | null>(null);
+  const [userTypedVocab, setUserTypedVocab] = useState('');
+  const [isLoadingVocabOptions, setIsLoadingVocabOptions] = useState(false);
+  const [isEvaluatingVocab, setIsEvaluatingVocab] = useState(false);
   const [vocabFeedback, setVocabFeedback] = useState<{ correct: boolean; text: string } | null>(null);
   const [vocabOptions, setVocabOptions] = useState<string[]>([]);
   const [vocabScore, setVocabScore] = useState(0);
@@ -155,12 +178,26 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
 
           if (isMounted) {
             setVocabList(selected);
+            const exercises: GuidedVocabExercise[] = selected.map((item, idx) => {
+              const combo = COMBINATIONS[idx % COMBINATIONS.length];
+              const isTargetToNative = combo.direction === 'target_to_native';
+              return {
+                vocab: item,
+                direction: combo.direction,
+                format: combo.format,
+                promptText: isTargetToNative ? item.term : item.translation,
+                targetAnswer: isTargetToNative ? item.translation : item.term,
+                promptDirectionLabel: isTargetToNative ? `Traduci in ${nativeName}` : `Traduci in ${targetName}`,
+              };
+            });
+            setVocabExercises(exercises);
             setVocabIndex(0);
             setVocabScore(0);
             setSelectedVocabOption(null);
+            setUserTypedVocab('');
             setVocabFeedback(null);
-            if (selected.length > 0) {
-              generateVocabOptions(selected[0], selected);
+            if (exercises.length > 0) {
+              loadVocabOptions(exercises[0], selected);
             }
           }
         } else if (lesson.tipo === 'grammatica') {
@@ -239,16 +276,22 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
     }
   }, [lesson.tipo, grammarExIdx, grammarExercises]);
 
-  // Generate 4 multiple choice options for Vocab
-  const generateVocabOptions = (current: VocabItem, pool: VocabItem[]) => {
-    if (!current) return;
-    const others = pool.filter((v) => v.id !== current.id).map((v) => v.translation);
-    const distractors = ['Tempo', 'Città', 'Mondo', 'Strada', 'Lavoro', 'Casa', 'Libro', 'Persona', 'Giorno'].filter(
-      (d) => d.toLowerCase() !== current.translation.toLowerCase()
-    );
-    const wrong = [...others, ...distractors].slice(0, 3);
-    const opts = [current.translation, ...wrong].sort(() => 0.5 - Math.random());
-    setVocabOptions(opts);
+  // Load 4 plausible options for Vocab multiple choice
+  const loadVocabOptions = async (ex: GuidedVocabExercise, pool: VocabItem[]) => {
+    if (ex.format !== 'multiple_choice') {
+      setVocabOptions([]);
+      setIsLoadingVocabOptions(false);
+      return;
+    }
+    setIsLoadingVocabOptions(true);
+    try {
+      const isT2N = ex.direction === 'target_to_native';
+      const fallbackPool = pool.map((v) => (isT2N ? v.translation : v.term));
+      const opts = await generatePlausibleVocabOptions(ex.promptText, ex.targetAnswer, fallbackPool);
+      setVocabOptions(opts);
+    } finally {
+      setIsLoadingVocabOptions(false);
+    }
   };
 
   // Star toggle for Vocab Lesson
@@ -278,44 +321,76 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
   };
 
   // 1. Vocab Handlers
-  const handleVerifyVocabAnswer = () => {
-    if (vocabFeedback || !selectedVocabOption) return;
-    const current = vocabList[vocabIndex];
-    if (!current) return;
+  const handleVerifyVocabAnswer = async (optionToCheck?: string) => {
+    if (vocabFeedback || isEvaluatingVocab) return;
+    const currentEx = vocabExercises[vocabIndex];
+    if (!currentEx) return;
 
-    const isCorrect = selectedVocabOption.trim().toLowerCase() === current.translation.trim().toLowerCase();
-    if (isCorrect) {
-      playSound('correct');
-      setVocabScore((prev) => prev + 1);
-      setVocabFeedback({ correct: true, text: `Esatto! "${current.term}" significa "${current.translation}".` });
-    } else {
-      playSound('review');
-      setVocabFeedback({ correct: false, text: `Non proprio. "${current.term}" significa "${current.translation}".` });
-      if (onSaveExerciseError) {
-        onSaveExerciseError({
-          id: `vocab_lesson_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-          domanda: `Qual è la traduzione di "${current.term}"?`,
-          rispostaCorretta: current.translation,
-          tipo: 'vocabolario',
-          argomentoRiferimento: 'Vocabolario Guidato',
-          createdAt: Date.now(),
-          box: 1,
-          nextReviewAt: Date.now(),
-          wrongCount: 1,
-          lastReviewedAt: null,
-          correctStreak: 0,
-        });
+    const answer = currentEx.format === 'multiple_choice'
+      ? (optionToCheck || selectedVocabOption || '')
+      : userTypedVocab;
+
+    if (!answer.trim()) return;
+
+    setIsEvaluatingVocab(true);
+    try {
+      let isCorrect = false;
+      let feedbackText = '';
+
+      if (currentEx.format === 'multiple_choice') {
+        isCorrect = answer.trim().toLowerCase() === currentEx.targetAnswer.trim().toLowerCase();
+        feedbackText = isCorrect
+          ? `Esatto! "${currentEx.promptText}" si traduce con "${currentEx.targetAnswer}".`
+          : `Non proprio. "${currentEx.promptText}" si traduce con "${currentEx.targetAnswer}".`;
+      } else {
+        const evalResult = await evaluateUserAnswer(
+          currentEx.promptText,
+          currentEx.targetAnswer,
+          answer,
+          currentEx.direction === 'target_to_native' ? currentEx.vocab.synonyms : []
+        );
+        isCorrect = evalResult.corretto;
+        feedbackText = evalResult.spiegazione;
       }
+
+      if (isCorrect) {
+        playSound('correct');
+        setVocabScore((prev) => prev + 1);
+        setVocabFeedback({ correct: true, text: feedbackText });
+      } else {
+        playSound('review');
+        setVocabFeedback({ correct: false, text: feedbackText });
+        if (onSaveExerciseError) {
+          onSaveExerciseError({
+            id: `vocab_lesson_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+            domanda: `Qual è la traduzione di "${currentEx.promptText}"?`,
+            rispostaCorretta: currentEx.targetAnswer,
+            tipo: 'vocabolario',
+            argomentoRiferimento: 'Vocabolario Guidato',
+            createdAt: Date.now(),
+            box: 1,
+            nextReviewAt: Date.now(),
+            wrongCount: 1,
+            lastReviewedAt: null,
+            correctStreak: 0,
+          });
+        }
+      }
+    } catch (e) {
+      console.error('Error verifying vocab answer:', e);
+    } finally {
+      setIsEvaluatingVocab(false);
     }
   };
 
   const handleNextVocab = () => {
     setVocabFeedback(null);
     setSelectedVocabOption(null);
-    if (vocabIndex + 1 < vocabList.length) {
+    setUserTypedVocab('');
+    if (vocabIndex + 1 < vocabExercises.length) {
       const nextIdx = vocabIndex + 1;
       setVocabIndex(nextIdx);
-      generateVocabOptions(vocabList[nextIdx], vocabList);
+      loadVocabOptions(vocabExercises[nextIdx], vocabList);
     } else {
       playSound('sessionComplete');
       setIsFinished(true);
@@ -527,9 +602,10 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
     setVocabIndex(0);
     setVocabScore(0);
     setSelectedVocabOption(null);
+    setUserTypedVocab('');
     setVocabFeedback(null);
-    if (vocabList.length > 0) {
-      generateVocabOptions(vocabList[0], vocabList);
+    if (vocabExercises.length > 0) {
+      loadVocabOptions(vocabExercises[0], vocabList);
     }
 
     setGrammarExIdx(0);
@@ -556,7 +632,7 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
   let totalQuestions = 1;
   let correctCount = 0;
   if (lesson.tipo === 'vocabolario') {
-    totalQuestions = vocabList.length || 1;
+    totalQuestions = vocabExercises.length || vocabList.length || 1;
     correctCount = vocabScore;
   } else if (lesson.tipo === 'grammatica') {
     totalQuestions = grammarExercises.length || 1;
@@ -572,7 +648,8 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
   const isExcellent = scorePercent > 70;
 
   // Active vocab item starred status
-  const activeVocab = vocabList[vocabIndex];
+  const activeEx = vocabExercises[vocabIndex];
+  const activeVocab = activeEx?.vocab || vocabList[vocabIndex];
   const isCurrentVocabStarred = activeVocab
     ? vocabItems.some((v) => v.term.toLowerCase() === activeVocab.term.toLowerCase()) || starredVocabIds.has(activeVocab.id)
     : false;
@@ -752,18 +829,18 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
             /* Active Lesson Content */
             <>
               {/* 1. VOCABOLARIO LESSON */}
-              {lesson.tipo === 'vocabolario' && activeVocab && (
+              {lesson.tipo === 'vocabolario' && activeEx && (
                 <div className="space-y-5 animate-fade-in">
                   {/* Progress */}
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs font-bold text-[#859966] font-display">
-                      <span>Parola {vocabIndex + 1} di {vocabList.length}</span>
+                      <span>Parola {vocabIndex + 1} di {vocabExercises.length}</span>
                       <span>Punteggio: {vocabScore}/{vocabIndex}</span>
                     </div>
                     <div className="progress-track h-2 bg-[#1A1512] border border-[#6B7C4F]/25">
                       <div
                         className="progress-fill progress-fill-zucca"
-                        style={{ width: `${((vocabIndex + 1) / vocabList.length) * 100}%` }}
+                        style={{ width: `${((vocabIndex + 1) / vocabExercises.length) * 100}%` }}
                       />
                     </div>
                   </div>
@@ -786,7 +863,7 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => speakText(activeVocab.term)}
+                        onClick={() => speakText(activeEx.direction === 'target_to_native' ? activeEx.promptText : activeEx.targetAnswer)}
                         className="w-9 h-9 rounded-xl bg-[#2B2622] text-[#E8802F] flex items-center justify-center hover:bg-[#E8802F] hover:text-[#1A1512] transition-colors cursor-pointer border border-[#6B7C4F]/30"
                         title="Ascolta pronuncia"
                       >
@@ -795,11 +872,24 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                     </div>
 
                     <div>
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#859966] font-display">
-                        Traduci in {nativeName}
-                      </span>
+                      <div className="flex items-center justify-center gap-2 mb-1.5 flex-wrap">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#859966] font-display px-2.5 py-0.5 rounded-full bg-[#6B7C4F]/20 border border-[#6B7C4F]/30">
+                          {activeEx.promptDirectionLabel}
+                        </span>
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#E8802F] font-display px-2.5 py-0.5 rounded-full bg-[#E8802F]/20 border border-[#E8802F]/30 flex items-center gap-1">
+                          {activeEx.format === 'typing' ? (
+                            <>
+                              <PenTool className="w-3 h-3 inline" /> Scrittura
+                            </>
+                          ) : (
+                            <>
+                              <CheckSquare className="w-3 h-3 inline" /> Scelta multipla
+                            </>
+                          )}
+                        </span>
+                      </div>
                       <h2 className="text-3xl sm:text-4xl font-black font-display text-[#F2E8D5] mt-1">
-                        {activeVocab.term}
+                        {activeEx.promptText}
                       </h2>
                       {activeVocab.exampleSource && (
                         <p className="text-xs text-[#F2E8D5]/65 italic mt-2 max-w-md mx-auto">
@@ -809,50 +899,93 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Options (Non-committal selection) */}
-                  <div className="space-y-2.5">
-                    <span className="text-xs font-bold text-[#F2E8D5]/70 font-display">
-                      Scegli il significato corretto:
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {vocabOptions.map((opt, i) => {
-                        const isSelected = selectedVocabOption === opt;
-                        const isCorrect = opt.trim().toLowerCase() === activeVocab.translation.trim().toLowerCase();
+                  {/* Interaction Form: Multiple Choice or Typing */}
+                  {activeEx.format === 'multiple_choice' ? (
+                    <div className="space-y-2.5">
+                      <span className="text-xs font-bold text-[#F2E8D5]/70 font-display">
+                        Scegli la traduzione corretta:
+                      </span>
+                      {isLoadingVocabOptions ? (
+                        <div className="p-8 text-center bg-[#1A1512] rounded-2xl border border-[#6B7C4F]/30 space-y-2">
+                          <div className="w-5 h-5 border-2 border-[#E8802F] border-t-transparent rounded-full animate-spin mx-auto" />
+                          <p className="text-xs font-bold text-[#859966] font-display">
+                            Caricamento opzioni plausibili...
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {vocabOptions.map((opt, i) => {
+                            const isSelected = selectedVocabOption === opt;
+                            const isCorrect = opt.trim().toLowerCase() === activeEx.targetAnswer.trim().toLowerCase();
 
-                        return (
-                          <button
-                            key={i}
-                            type="button"
-                            disabled={!!vocabFeedback}
-                            onClick={() => setSelectedVocabOption(opt)}
-                            className={`p-4 rounded-2xl border-2 font-display text-sm font-bold text-left transition-all cursor-pointer ${
-                              vocabFeedback
-                                ? isCorrect
-                                  ? 'bg-[#6B7C4F]/30 border-[#6B7C4F] text-[#859966]'
-                                  : isSelected
-                                  ? 'bg-red-950/40 border-red-500 text-red-300'
-                                  : 'bg-[#1A1512] border-white/5 opacity-50 text-[#F2E8D5]/60'
-                                : isSelected
-                                ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-                                : 'bg-[#1A1512] border-[#6B7C4F]/20 hover:border-[#E8802F] hover:bg-[#221C18] text-[#F2E8D5]'
-                            }`}
-                          >
-                            {opt}
-                          </button>
-                        );
-                      })}
+                            return (
+                              <button
+                                key={i}
+                                type="button"
+                                disabled={!!vocabFeedback || isEvaluatingVocab}
+                                onClick={() => setSelectedVocabOption(opt)}
+                                className={`p-4 rounded-2xl border-2 font-display text-sm font-bold text-left transition-all cursor-pointer ${
+                                  vocabFeedback
+                                    ? isCorrect
+                                      ? 'bg-[#6B7C4F]/30 border-[#6B7C4F] text-[#859966]'
+                                      : isSelected
+                                      ? 'bg-red-950/40 border-red-500 text-red-300'
+                                      : 'bg-[#1A1512] border-white/5 opacity-50 text-[#F2E8D5]/60'
+                                    : isSelected
+                                    ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
+                                    : 'bg-[#1A1512] border-[#6B7C4F]/20 hover:border-[#E8802F] hover:bg-[#221C18] text-[#F2E8D5]'
+                                }`}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <label htmlFor="guided-vocab-input" className="block text-xs font-bold text-[#F2E8D5]/70 font-display">
+                        Scrivi la traduzione:
+                      </label>
+                      <input
+                        id="guided-vocab-input"
+                        type="text"
+                        disabled={!!vocabFeedback || isEvaluatingVocab}
+                        value={userTypedVocab}
+                        onChange={(e) => setUserTypedVocab(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && userTypedVocab.trim() && !vocabFeedback && !isEvaluatingVocab) {
+                            e.preventDefault();
+                            handleVerifyVocabAnswer();
+                          }
+                        }}
+                        placeholder="Digita qui la risposta..."
+                        className="w-full bg-[#1A1512] border-2 border-[#6B7C4F]/40 focus:border-[#E8802F] rounded-2xl p-4 text-base font-bold text-[#F2E8D5] placeholder:text-[#F2E8D5]/30 focus:outline-none transition-colors"
+                        autoFocus
+                      />
+                    </div>
+                  )}
 
                   {/* Verify button before feedback */}
                   {!vocabFeedback && (
                     <button
                       type="button"
-                      disabled={!selectedVocabOption}
-                      onClick={handleVerifyVocabAnswer}
-                      className="btn-zucca w-full py-3.5 text-sm font-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-md"
+                      disabled={
+                        (activeEx.format === 'multiple_choice' ? !selectedVocabOption || isLoadingVocabOptions : !userTypedVocab.trim()) ||
+                        isEvaluatingVocab
+                      }
+                      onClick={() => handleVerifyVocabAnswer()}
+                      className="btn-zucca w-full py-3.5 text-sm font-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2"
                     >
-                      Verifica risposta ⚡
+                      {isEvaluatingVocab ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-[#1A1512] border-t-transparent rounded-full animate-spin" />
+                          <span>Verifica in corso...</span>
+                        </>
+                      ) : (
+                        <span>Verifica risposta ⚡</span>
+                      )}
                     </button>
                   )}
 

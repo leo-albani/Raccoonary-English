@@ -31,6 +31,7 @@ import { PREDEFINED_SCENARIOS, SEED_SCENARIOS } from '../data/scenarioSeeds';
 import { generateScenarioContent, getWordDeepDive } from '../services/gemini';
 import { fetchScenarios, saveScenarioRecord } from '../services/firebase';
 import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../data/languages';
+import { VerbFormsTable } from '../components/VerbFormsTable';
 
 interface ScenariosProps {
   userProfile?: UserProfile;
@@ -121,7 +122,13 @@ export const Scenarios: React.FC<ScenariosProps> = ({
   };
 
   // Save word to burrow
-  const handleSaveWord = (term: string, translation: string, example = '', contextTitle?: string) => {
+  const handleSaveWord = (
+    term: string,
+    translation: string,
+    example = '',
+    contextTitle?: string,
+    formeVerbali?: any
+  ) => {
     const title = contextTitle || scenarioData?.scenarioTitle || selectedContextName;
     const cleanTerm = term.trim();
     if (!cleanTerm) return;
@@ -136,6 +143,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
       exampleSource: example || '',
       exampleTranslation: '',
       usageNote: `Scenario: ${title}`,
+      formeVerbali: formeVerbali || null,
       origin: 'context_practice',
       originDetail: title,
       createdAt: Date.now(),
@@ -947,6 +955,47 @@ export const Scenarios: React.FC<ScenariosProps> = ({
               </div>
             ) : deepDiveData ? (
               <div className="space-y-4 text-xs">
+                {/* Base Form Info Row (if conjugated/inflected form) */}
+                {deepDiveData.formaBase && deepDiveData.formaBase.parola && (
+                  <div className="bg-[#1C1612] p-3 rounded-xl border border-[#D88A3D]/50 flex items-center justify-between gap-2 animate-fade-in">
+                    <div className="flex items-center gap-1.5 flex-wrap text-xs text-[#FAF4ED] leading-relaxed">
+                      <span className="text-sm select-none">🔤</span>
+                      <span className="font-bold text-[#D88A3D]">{activeDeepDiveWord}</span>
+                      <span className="text-[#E5D7C7] font-medium">
+                        {(() => {
+                          const rel = (deepDiveData.formaBase.relazione || 'forma di').trim();
+                          let cleanRel = rel.replace(/^è\s+/i, '');
+                          if (!/^(il|la|lo|l'|i|gli|le|un|una|uno)\s+/i.test(cleanRel)) {
+                            const isFeminine = /^(terza|forma|declinazione|coniugazione)\b/i.test(cleanRel);
+                            cleanRel = `${isFeminine ? 'la' : 'il'} ${cleanRel}`;
+                          }
+                          return `è ${cleanRel}`;
+                        })()}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDeepDive(deepDiveData.formaBase!.parola)}
+                        className="inline-flex items-center gap-1 font-bold text-[#D88A3D] hover:underline cursor-pointer bg-[#D88A3D]/15 hover:bg-[#D88A3D]/25 px-2 py-0.5 rounded-lg border border-[#D88A3D]/30 transition-all ml-0.5"
+                        title={`Apri approfondimento per la forma base "${deepDiveData.formaBase.parola}"`}
+                      >
+                        <span className="font-bold underline underline-offset-2">{deepDiveData.formaBase.parola}</span>
+                        {deepDiveData.formaBase.traduzione && (
+                          <span className="text-[#8FA36E] font-normal">({deepDiveData.formaBase.traduzione})</span>
+                        )}
+                        <span className="text-[10px]">↗</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Verb Forms Table (if verb) */}
+                {deepDiveData.formeVerbali && (
+                  <VerbFormsTable
+                    forms={deepDiveData.formeVerbali}
+                    onSelectForm={(word) => handleOpenDeepDive(word)}
+                  />
+                )}
+
                 {deepDiveData.significato && (
                   <div className="p-3 rounded-xl bg-[#1C1612] border border-[#3A2E26]">
                     <span className="text-[#D88A3D] font-bold block mb-1">Significato principale</span>
@@ -977,7 +1026,13 @@ export const Scenarios: React.FC<ScenariosProps> = ({
 
                 <button
                   onClick={() => {
-                    handleSaveWord(activeDeepDiveWord, deepDiveData.significato || activeDeepDiveWord);
+                    handleSaveWord(
+                      activeDeepDiveWord,
+                      deepDiveData.significato || activeDeepDiveWord,
+                      deepDiveData.esempi?.[0]?.en || '',
+                      undefined,
+                      deepDiveData.formeVerbali
+                    );
                     setActiveDeepDiveWord(null);
                   }}
                   className="btn-primary w-full !py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 mt-2"

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { CEFRLevel, ReadingText, VocabItem, ExerciseError } from '../../types';
+import { CEFRLevel, ReadingText, VocabItem, ExerciseError, WordExplanationResult } from '../../types';
 import { explainWordInContext } from '../../services/gemini';
 import { Volume2, Star, CheckCircle2, RefreshCw, ArrowLeft, Lightbulb, Sparkles, BookOpen } from 'lucide-react';
+import { VerbFormsTable } from '../VerbFormsTable';
 
 interface ReadingSectionProps {
   readingData: ReadingText;
@@ -39,13 +40,7 @@ export const ReadingSection: React.FC<ReadingSectionProps> = ({
   mode = 'standalone',
 }) => {
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
-  const [wordExplanation, setWordExplanation] = useState<{
-    term: string;
-    translation: string;
-    explanation: string;
-    exampleSource: string;
-    exampleTranslation: string;
-  } | null>(null);
+  const [wordExplanation, setWordExplanation] = useState<WordExplanationResult | null>(null);
   const [isExplaining, setIsExplaining] = useState<boolean>(false);
   const [isSavedInTana, setIsSavedInTana] = useState<boolean>(false);
 
@@ -114,6 +109,7 @@ export const ReadingSection: React.FC<ReadingSectionProps> = ({
       exampleSource: wordExplanation.exampleSource || '',
       exampleTranslation: wordExplanation.exampleTranslation || '',
       usageNote: wordExplanation.explanation || '',
+      formeVerbali: wordExplanation.formeVerbali || null,
       origin: 'reading_word',
       originDetail: `Lettura: ${readingData.title || currentGenre}`,
       createdAt: Date.now(),
@@ -460,6 +456,47 @@ export const ReadingSection: React.FC<ReadingSectionProps> = ({
                     <Volume2 className="w-5 h-5" />
                   </button>
                 </div>
+
+                {/* Base Form Info Row (if conjugated/inflected form) */}
+                {wordExplanation.formaBase && wordExplanation.formaBase.parola && (
+                  <div className="bg-[#241D17] p-3.5 rounded-2xl border border-[#E8802F]/50 flex items-center justify-between gap-3 animate-fade-in shadow-xs">
+                    <div className="flex items-center gap-1.5 flex-wrap text-xs text-[#F2E8D5] leading-relaxed">
+                      <span className="text-base select-none">🔤</span>
+                      <span className="font-extrabold text-[#E8802F]">{wordExplanation.term || selectedWord}</span>
+                      <span className="text-[#F2E8D5]/85 font-medium">
+                        {(() => {
+                          const rel = (wordExplanation.formaBase.relazione || 'forma di').trim();
+                          let cleanRel = rel.replace(/^è\s+/i, '');
+                          if (!/^(il|la|lo|l'|i|gli|le|un|una|uno)\s+/i.test(cleanRel)) {
+                            const isFeminine = /^(terza|forma|declinazione|coniugazione)\b/i.test(cleanRel);
+                            cleanRel = `${isFeminine ? 'la' : 'il'} ${cleanRel}`;
+                          }
+                          return `è ${cleanRel}`;
+                        })()}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleWordTap(wordExplanation.formaBase!.parola)}
+                        className="inline-flex items-center gap-1 font-bold text-[#E8802F] hover:underline cursor-pointer bg-[#E8802F]/20 hover:bg-[#E8802F]/30 px-2.5 py-1 rounded-xl border border-[#E8802F]/40 transition-all ml-1"
+                        title={`Apri approfondimento per la forma base "${wordExplanation.formaBase.parola}"`}
+                      >
+                        <span className="font-black underline underline-offset-2">{wordExplanation.formaBase.parola}</span>
+                        {wordExplanation.formaBase.traduzione && (
+                          <span className="text-[#859966] font-normal">({wordExplanation.formaBase.traduzione})</span>
+                        )}
+                        <span className="text-xs">↗</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Verb Forms Table (if verb) */}
+                {wordExplanation.formeVerbali && (
+                  <VerbFormsTable
+                    forms={wordExplanation.formeVerbali}
+                    onSelectForm={(word) => handleWordTap(word)}
+                  />
+                )}
 
                 {wordExplanation.explanation && (
                   <div className="text-xs text-[#F2E8D5]/85 leading-relaxed bg-[#1A1512] p-3.5 rounded-2xl border border-[#6B7C4F]/25 space-y-1">
