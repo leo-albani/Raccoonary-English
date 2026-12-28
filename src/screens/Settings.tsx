@@ -5,7 +5,7 @@ import { TanaManager } from '../components/TanaManager';
 import { auth, isUserAdmin } from '../services/firebase';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { INTEREST_OPTIONS } from '../data/interests';
-import { Bell, BookOpen, Check, ChevronRight, Compass, Download, Flame, Languages, LogOut, Nut, Plus, RotateCcw, Trash2, UserRound } from 'lucide-react';
+import { Bell, BookOpen, ChartNoAxesColumn, Check, ChevronRight, Compass, Download, Flame, Languages, LogOut, Nut, Plus, RotateCcw, Trash2, UserRound } from 'lucide-react';
 import { Sheet, Toggle } from '../ui/Sheet';
 import { playSound, isHapticsEnabled, isListeningEnabled, isSoundEnabled, setHapticsEnabled, setListeningEnabled, setSoundEnabled } from '../services/sound';
 import { getThemeChoice, setThemeChoice, ThemeChoice } from '../services/theme';
@@ -34,6 +34,7 @@ interface SettingsProps {
   onAdminSimulateNewUser?: () => void;
   onLogout: () => void;
   onRestartTutorial?: () => void;
+  onOpenProgress?: () => void;
   t?: (key: string, params?: Record<string, string | number>) => string;
 }
 
@@ -53,6 +54,7 @@ export const Settings: React.FC<SettingsProps> = ({
   onAdminSimulateNewUser,
   onLogout,
   onRestartTutorial,
+  onOpenProgress,
   t,
 }) => {
   const tr = (key: string, params?: Record<string, string | number>) =>
@@ -300,6 +302,7 @@ export const Settings: React.FC<SettingsProps> = ({
         <section>
           <h2 className={heading}>Tu</h2>
           <div className={group}>
+            {onOpenProgress && row(ChartNoAxesColumn, 'I tuoi progressi', 'Obiettivo del giorno, settimana, traguardi', onOpenProgress)}
             {row(UserRound, 'Nome e interessi', interessi.length ? interessi.slice(0, 3).join(', ') : 'Scegli gli argomenti che ti piacciono', () => setSheet('account'))}
             {row(Bell, 'Promemoria', user.reminderEnabled ? `Ogni giorno alle ${user.reminderTime || '20:00'}` : 'Spento', () => setSheet('reminder'))}
           </div>

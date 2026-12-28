@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Sheet } from '../ui/Sheet';
 import {
   BookOpenText,
@@ -18,6 +18,10 @@ import { GRAMMAR_SYLLABUS } from '../data/grammarSyllabus';
 import { NavTab } from '../components/Navigation';
 import { TanaManager } from '../components/TanaManager';
 import { TailBoxes } from '../ui/TailRings';
+import { useStats } from '../services/stats';
+import { freshMilestone, ladders, markMilestoneSeen } from '../services/milestones';
+import { GoalRing, WeekStrip } from './Progress';
+import { Trophy } from 'lucide-react';
 import { playSound } from '../services/sound';
 
 const CEFR_LEVELS: CEFRLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -40,6 +44,7 @@ const ACTIVITIES: Array<{ tab: NavTab; title: string; note: string; icon: React.
 ];
 
 interface HomeProps {
+  onOpenProgress?: () => void;
   user: UserProfile;
   vocabItems: VocabItem[];
   exerciseErrors?: ExerciseError[];
@@ -80,10 +85,17 @@ export const Home: React.FC<HomeProps> = ({
   onDeleteItem,
   onDeleteExerciseError,
   onOpenLevelTest,
+  onOpenProgress,
   onUpdateProfile,
   onUpdateGrammarProgress,
   onCompleteReading,
 }) => {
+  const stats = useStats();
+  const [milestoneTick, setMilestoneTick] = useState(0);
+  const milestone = useMemo(
+    () => freshMilestone(ladders({ user, vocab: vocabItems, grammar: grammarProgress || {}, stats })),
+    [vocabItems.length, user.streakCount, user.totalAcorns, stats.totals.right, stats.totals.goalDays, milestoneTick] // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showLevelModal, setShowLevelModal] = useState(false);
@@ -300,6 +312,42 @@ export const Home: React.FC<HomeProps> = ({
       </header>
 
       <div className="px-5 space-y-8 mt-7">
+        {/* Today's goal and the week */}
+        <section>
+          <button
+            type="button"
+            onClick={onOpenProgress}
+            className="w-full bg-surface rounded-[20px] border border-edge shadow-card p-4 flex items-center gap-4 text-left cursor-pointer active:bg-ink/5"
+          >
+            <GoalRing value={stats.today.a} goal={stats.goal} size={68} />
+            <span className="flex-1 min-w-0">
+              <span className="block font-bold leading-tight">
+                {stats.today.a >= stats.goal ? 'Obiettivo di oggi raggiunto' : `Obiettivo di oggi: ancora ${stats.goal - stats.today.a} ${stats.goal - stats.today.a === 1 ? 'risposta' : 'risposte'}`}
+              </span>
+              <WeekStrip className="mt-2.5" />
+            </span>
+          </button>
+          {milestone && (
+            <button
+              type="button"
+              onClick={() => {
+                markMilestoneSeen(milestone.ladder.id, milestone.step);
+                setMilestoneTick((n) => n + 1);
+                onOpenProgress?.();
+              }}
+              className="w-full mt-2.5 rounded-2xl bg-reward text-on-reward px-4 py-3 flex items-center gap-3 text-left cursor-pointer animate-pop"
+            >
+              <Trophy className="w-6 h-6 shrink-0" />
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-bold opacity-80 leading-tight">Nuovo traguardo</span>
+                <span className="block font-bold leading-tight">
+                  {milestone.ladder.title}: {milestone.ladder.unit(milestone.step)}
+                </span>
+              </span>
+            </button>
+          )}
+        </section>
+
         {/* The den: how well the saved words are known */}
         {totalCount > 0 && (
           <section aria-labelledby="tana-title">

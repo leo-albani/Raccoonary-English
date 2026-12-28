@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MinimalPairs } from './MinimalPairs';
 import { Lightbulb, Mic, Play, RotateCcw, Square, Turtle, Volume2, X } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
 import { UserProfile, VocabItem } from '../types';
@@ -131,6 +132,7 @@ export const Pronunciation: React.FC<PronunciationProps> = ({
 
   const [index, setIndex] = useState(0);
   const [sentenceMode, setSentenceMode] = useState(false);
+  const [pairs, setPairs] = useState(false);
   const [step, setStep] = useState<Step>('ready');
   const [info, setInfo] = useState<Record<string, PronunciationInfo>>(() => {
     const known: Record<string, PronunciationInfo> = {};
@@ -365,6 +367,8 @@ export const Pronunciation: React.FC<PronunciationProps> = ({
 
   const details = info[current.id];
   const tone = assessment ? scoreTone(assessment.score) : null;
+  if (pairs) return <MinimalPairs onClose={() => setPairs(false)} onSessionComplete={onSessionComplete} />;
+
   const wordSize = practiceText.length <= 14 ? 'text-[2.5rem]' : practiceText.length <= 32 ? 'text-3xl' : 'text-2xl';
 
   return (
@@ -384,8 +388,8 @@ export const Pronunciation: React.FC<PronunciationProps> = ({
         </span>
       </div>
 
-      {/* Word or sentence */}
-      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-ink/6 mt-3" role="tablist" aria-label="Cosa pronunciare">
+      {/* Word or sentence, or the ear-training game */}
+      <div className={`grid ${targetLang === 'en' ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-2xl bg-ink/6 mt-3`} role="tablist" aria-label="Cosa pronunciare">
         {[
           { sentence: false, label: 'Parola' },
           { sentence: true, label: 'Frase' },
@@ -407,6 +411,20 @@ export const Pronunciation: React.FC<PronunciationProps> = ({
             {label}
           </button>
         ))}
+        {targetLang === 'en' && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            onClick={() => {
+              stopSpeaking();
+              setPairs(true);
+            }}
+            className="h-11 rounded-xl font-bold cursor-pointer text-muted"
+          >
+            Coppie
+          </button>
+        )}
       </div>
 
       <div key={`${current.id}_${sentenceMode}`} className="pt-6 animate-fade-in">

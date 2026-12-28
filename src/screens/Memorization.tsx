@@ -8,6 +8,7 @@ import { calculateNextReview, LEITNER_DELAYS, repeatSameBox } from '../services/
 import { fetchConfusables, Confusable } from '../services/reviewApi';
 import { canSpeak, speak, stopSpeaking } from '../services/speech';
 import { canListenNow, pauseListening, playSound } from '../services/sound';
+import { recordAnswer, recordOverride } from '../services/stats';
 import { haptic } from '../services/haptics';
 import { Confetti, CountUp } from '../ui/Confetti';
 import { TanaManager } from '../components/TanaManager';
@@ -314,6 +315,7 @@ export const Memorization: React.FC<MemorizationProps> = ({
     }
 
     playSound(result === 'wrong' ? 'review' : 'correct');
+    recordAnswer(result !== 'wrong');
     if (result === 'wrong') {
       haptic.wrong();
       setRun(0);
@@ -395,6 +397,7 @@ export const Memorization: React.FC<MemorizationProps> = ({
     }
     if (last.retryKey) setQueue((q) => q.filter((c) => c.key !== last.retryKey));
     undo.current = null;
+    recordOverride();
     setOutcome('right');
     setNote('Segnata come giusta.');
   };

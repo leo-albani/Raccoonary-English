@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { recordAnswer, recordOverride } from '../services/stats';
 import { Check, Volume2, X } from 'lucide-react';
 import { Exercise } from '../types';
 import { gradeSentence, normalizeSentence, sameSentence } from '../engine/gradeSentence';
@@ -170,6 +171,7 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
     else haptic.right();
     setOutcome(result);
     setNote(message);
+    recordAnswer(result !== 'wrong');
     onResult(result, given);
   };
 
@@ -197,6 +199,7 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
   const override = () => {
     setOutcome('right');
     setNote('Segnata come giusta.');
+    recordOverride();
     onOverride?.();
   };
 

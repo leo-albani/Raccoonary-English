@@ -53,6 +53,10 @@ import { PathwayScreen } from './screens/PathwayScreen';
 import { prepareAtStart } from './services/ahead';
 import { setWaitWords } from './ui/Waiting';
 import { Tutorial } from './components/Tutorial';
+import { recordSession, recordWord, setStatsScope } from './services/stats';
+import { Progress } from './screens/Progress';
+import { GoalToast } from './components/GoalToast';
+import { Sheet } from './ui/Sheet';
 import type { NavTab } from './components/Navigation';
 import { BottomNav } from './components/BottomNav';
 import { setupDailyReminderTimer } from './services/notifications';
@@ -74,6 +78,7 @@ export function App() {
   const [uiTranslationsMap, setUiTranslationsMap] = useState<Record<string, string>>(IT_TRANSLATIONS);
   const [isGeneratingUITranslations, setIsGeneratingUITranslations] = useState<boolean>(false);
   const [showGuidedTour, setShowGuidedTour] = useState<boolean>(false);
+  const [showProgress, setShowProgress] = useState(false);
   const [showExitToast, setShowExitToast] = useState<boolean>(false);
   const [immersive, setImmersive] = useState<boolean>(false);
   const lastBackPressRef = useRef<number>(0);
@@ -237,6 +242,11 @@ export function App() {
       loadUITranslations();
     }
   }, [user.nativeLanguage, isAuthenticated, needsProfileSetup]);
+
+  // The day-by-day numbers belong to one learner and one language.
+  useEffect(() => {
+    setStatsScope(userId, user.activeProfileId || 'en');
+  }, [userId, user.activeProfileId]);
 
   // Waiting screens turn the learner's own words into a tiny review.
   useEffect(() => {
@@ -417,12 +427,15 @@ export function App() {
   };
 
   const handleSaveItem = async (item: VocabItem) => {
+    if (!vocabItems.some((v) => v.id === item.id)) recordWord();
     await saveVocabItem(userId, item, user.activeProfileId);
     const updated = await fetchVocabItems(userId, user.activeProfileId);
     setVocabItems(updated);
   };
 
   const handleBulkImport = async (newItems: VocabItem[]) => {
+    const known = new Set(vocabItems.map((v) => v.id));
+    recordWord(newItems.filter((v) => !known.has(v.id)).length);
     await bulkSaveVocabItems(userId, newItems, user.activeProfileId);
     const updated = await fetchVocabItems(userId, user.activeProfileId);
     setVocabItems(updated);
@@ -447,6 +460,7 @@ export function App() {
   };
 
   const handleSessionComplete = async (acornsEarned: number) => {
+    recordSession();
     const updatedUser = {
       ...user,
       totalAcorns: user.totalAcorns + acornsEarned,
@@ -687,6 +701,7 @@ export function App() {
           <div key={currentTab} className="animate-fade-in">
             {currentTab === 'home' && (
               <Home
+                onOpenProgress={() => setShowProgress(true)}
                 user={user}
                 vocabItems={vocabItems}
                 exerciseErrors={exerciseErrors}
@@ -841,6 +856,7 @@ export function App() {
                 onAdminSimulateNewUser={handleAdminSimulateNewUser}
                 onLogout={handleLogout}
                 onRestartTutorial={handleRestartTutorial}
+                onOpenProgress={() => setShowProgress(true)}
                 t={t}
               />
             )}
@@ -849,6 +865,13 @@ export function App() {
       </main>
 
       {showGuidedTour && showNav && currentTab === 'home' && <Tutorial onDone={handleCompleteTour} />}
+
+      {showProgress && (
+        <Sheet title="I tuoi progressi" full onClose={() => setShowProgress(false)}>
+          <Progress user={user} vocabItems={vocabItems} grammarProgress={grammarProgress} />
+        </Sheet>
+      )}
+      <GoalToast />
 
       {showNav && (
         <BottomNav
