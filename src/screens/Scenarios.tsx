@@ -23,7 +23,10 @@ import {
 import { Mascot } from '../mascot/Mascot';
 import { CEFRLevel, Exercise, ScenarioContent, ScenarioRecord, UserProfile, VocabItem } from '../types';
 import { PREDEFINED_SCENARIOS, SEED_SCENARIOS } from '../data/scenarioSeeds';
-import { generateScenarioContent } from '../services/gemini';
+import { openContent, scenarioContent } from '../services/content';
+import { Live, useLive } from '../services/live';
+import { NextIsComing, WaitScreen } from '../ui/Waiting';
+import { useGrowing } from '../ui/useGrowing';
 import { fetchScenarios, saveScenarioRecord } from '../services/firebase';
 import { fetchConfusables } from '../services/reviewApi';
 import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../data/languages';
@@ -115,11 +118,16 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
   const [stage, setStage] = useState<Stage>('select');
   const [scenarioId, setScenarioId] = useState('travel');
   const [contextName, setContextName] = useState('');
-  const [data, setData] = useState<ScenarioContent | null>(null);
+  const [live, setLive] = useState<Live<ScenarioContent> | null>(null);
+  useLive(live);
+  // The scenario is used while it is still being written: first the words, then the exercises, then the dialogue.
+  const data = live?.value && live.value.vocabulary.length > 0 ? live.value : null;
+  const pending = Boolean(live && !live.done);
   const [failed, setFailed] = useState(false);
   const [savedTerms, setSavedTerms] = useState<Set<string>>(new Set());
 
-  const [plays, setPlays] = useState<PlayExercise[]>([]);
+  const [warmUp, setWarmUp] = useState<PlayExercise[]>([]);
+  const [session, setSession] = useState(0);
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<Record<string, PlayOutcome>>({});
 
@@ -144,16 +152,20 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
 
   const title = data?.scenarioTitle || contextName;
   const lines = useMemo(() => parseDialogue(data?.dialogue?.text || ''), [data]);
-  const questions: PlayExercise[] = useMemo(
-    () =>
-      (data?.dialogue?.questions || []).map((q, i) =>
-        fromLegacyExercise(
-          { id: q.id || `dq_${i}`, tipo: 'multiple_choice', domanda: q.domanda, opzioni: q.opzioni, rispostaCorretta: q.rispostaCorretta, spiegazione: q.spiegazione || '' } as Exercise,
-          i
-        )
+  const { plays: questions } = useGrowing<ScenarioContent['dialogue']['questions'][number]>(
+    data?.dialogue?.questions || [],
+    (q, i) => q.id || `dq_${i}`,
+    (q, i) =>
+      fromLegacyExercise(
+        { id: q.id || `dq_${i}`, tipo: 'multiple_choice', domanda: q.domanda, opzioni: q.opzioni, rispostaCorretta: q.rispostaCorretta, spiegazione: q.spiegazione || '' } as Exercise,
+        i
       ),
-    [data]
+    session
   );
+  const { plays: inContext } = useGrowing<Exercise>(data?.exercises || [], (ex, i) => ex.id || `ex_${i}`, scenarioPlay, session);
+  const plays = [...warmUp, ...inContext];
+  /** No more exercises can arrive: the dialogue comes after them, so its arrival closes the list. */
+  const exercisesComplete = !pending || lines.length > 0;
 
   const lookup = useWordLookup({
     targetLang,
@@ -203,36 +215,44 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
     setSavedTerms((prev) => new Set(prev).add(normalizeLoose(word.term)));
   };
 
-  const start = async (id: string, name: string) => {
+  const start = (id: string, name: string) => {
     setStage('loading');
     setFailed(false);
     setScenarioId(id);
     setContextName(name);
     setIndex(0);
     setOutcomes({});
+    setWarmUp([]);
+    setSession((n) => n + 1);
     setSavedTerms(new Set());
     setRevealed(new Set());
     setListenOnly(false);
     trapsRef.current = {};
+    trapsAsked.current = false;
     saveScenarioRecord(userId, id, { nome: name, status: 'in_corso', ultimaPraticaIl: Date.now() }, profileId).then(setRecords);
+    setLive(openContent(scenarioContent(id, name, activeLevel, { targetLang, nativeLang, targetName, nativeName })));
+  };
 
-    let content: ScenarioContent | null = null;
-    try {
-      content = await generateScenarioContent(name, id, activeLevel, nativeLang, targetLang, nativeName, targetName);
-    } catch {
-      content = SEED_SCENARIOS[id] || null;
-    }
-    if (!content || !content.vocabulary?.length) {
+  // The word list opens as soon as the first word is written.
+  useEffect(() => {
+    if (stage !== 'loading') return;
+    if (data) {
+      setStage('words');
+      window.scrollTo(0, 0);
+    } else if (live?.done) {
       setFailed(true);
       setStage('select');
-      return;
     }
-    setData(content);
-    setStage('words');
-    window.scrollTo(0, 0);
-    // Tailor-made wrong answers, fetched while the learner reads the word list.
+  }, [stage, data, live?.done]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tailor-made wrong answers, fetched while the learner reads the word list (once all the words are there).
+  const trapsAsked = useRef(false);
+  const wordsComplete = Boolean(data) && (!pending || (data?.exercises.length || 0) > 0 || lines.length > 0);
+  useEffect(() => {
+    if (!wordsComplete || trapsAsked.current || !data) return;
+    trapsAsked.current = true;
     fetchConfusables(
-      content.vocabulary.filter((v) => v.termine && v.traduzione).map((v, i) => ({ id: `scen_${i}`, term: v.termine, translation: v.traduzione })),
+      data.vocabulary.filter((v) => v.termine && v.traduzione).map((v, i) => ({ id: `scen_${i}`, term: v.termine, translation: v.traduzione })),
       targetName.toLowerCase(),
       nativeName.toLowerCase()
     )
@@ -240,7 +260,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
         trapsRef.current = result;
       })
       .catch(() => {});
-  };
+  }, [wordsComplete]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const beginPractice = () => {
     stopSpeaking();
@@ -264,19 +284,23 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
     };
     // Warm up on the words themselves, then use them in sentences.
     const picked = shuffle(scenarioWords).slice(0, 4);
-    const warmUp = picked.map((w, i) => {
+    const first = picked.map((w, i) => {
       if (i < 2) return ask(w, 'choose_meaning');
       const cloze = findCloze(w.term, w.exampleSource);
       return ask(w, cloze && normalizeLoose(cloze.gap) === normalizeLoose(w.term) ? 'cloze_choice' : 'choose_word');
     });
-    const inContext = (data?.exercises || []).map(scenarioPlay);
-    const all = [...warmUp, ...inContext].filter(Boolean) as PlayExercise[];
-    setPlays(all);
+    // These need no AI: the learner is answering while the rest of the scenario is still being written.
+    setWarmUp(first.filter(Boolean) as PlayExercise[]);
     setIndex(0);
-    if (all.length) setStage('practice');
-    else openDialogue();
+    setStage('practice');
     window.scrollTo(0, 0);
   };
+
+  // Past the last exercise or question: on to the next part, unless more are still on their way.
+  useEffect(() => {
+    if (stage === 'practice' && index >= plays.length && exercisesComplete) openDialogue();
+    if (stage === 'questions' && index >= questions.length) finish();
+  }, [stage, index, plays.length, questions.length, exercisesComplete]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openDialogue = () => {
     setIndex(0);
@@ -347,13 +371,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
 
   // ------------------------------------------------------------------ loading
   if (stage === 'loading') {
-    return (
-      <div className="fixed inset-0 z-[60] bg-ground flex flex-col items-center justify-center gap-4 px-6 text-center">
-        <Mascot pose="thinking" size={130} />
-        <p className="font-bold text-lg">Preparo la scena…</p>
-        <p className="text-muted">{contextName}</p>
-      </div>
-    );
+    return <WaitScreen title="Preparo la scena…" detail={contextName} onCancel={leave} />;
   }
 
   // ------------------------------------------------------------------ the words
@@ -367,7 +385,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
         <div className="flex-1 pt-3 pb-32 animate-screen">
           <h1 className="text-[1.75rem] leading-tight font-bold text-balance">{title}</h1>
           <p className="text-muted mt-1">
-            {scenarioWords.length} parole che ti serviranno. Ascoltale, tieni quelle che vuoi, poi si comincia.
+            {wordsComplete ? `${scenarioWords.length} parole` : 'Le parole'} che ti serviranno. Ascoltale, tieni quelle che vuoi, poi si comincia.
           </p>
           <ul className="mt-5 space-y-2.5">
             {scenarioWords.map((w) => {
@@ -410,9 +428,15 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
               );
             })}
           </ul>
+          {!wordsComplete && (
+            <p className="mt-4 flex items-center gap-2 text-sm font-bold text-muted" role="status">
+              <span className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              Sto scrivendo le altre parole…
+            </p>
+          )}
         </div>
         {bottomBar(
-          <button type="button" onClick={beginPractice} className="btn-zucca w-full text-base">
+          <button type="button" onClick={beginPractice} disabled={scenarioWords.length < 4 && pending} className="btn-zucca w-full text-base">
             Inizia gli esercizi
           </button>
         )}
@@ -425,13 +449,23 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
     const list = stage === 'practice' ? plays : questions;
     const current = list[index];
     const key = `${stage}_${index}`;
-    const last = index + 1 >= list.length;
+    const complete = stage === 'practice' ? exercisesComplete : true;
+    const last = index + 1 >= list.length && complete;
+    const total = stage === 'practice' && !complete ? Math.max(list.length, warmUp.length + 6) : list.length;
+    if (!current) {
+      return shell(
+        <>
+          <div className="flex items-center gap-3 h-12">{closeButton}</div>
+          <NextIsComing label={stage === 'practice' && plays.length > 0 && index >= plays.length ? 'Sto scrivendo il dialogo…' : undefined} />
+        </>
+      );
+    }
     if (current) {
       return shell(
         <>
           <div className="flex items-center gap-3 h-12">
             {closeButton}
-            <TailProgress value={index / list.length} className="flex-1" label="Avanzamento" />
+            <TailProgress value={index / total} className="flex-1" label="Avanzamento" />
             {stage === 'questions' && (
               <button type="button" onClick={() => setPeek(true)} className="shrink-0 h-9 px-3 rounded-full border border-edge bg-surface flex items-center gap-1.5 text-sm font-bold cursor-pointer">
                 <MessageCircle className="w-4 h-4" />
@@ -448,11 +482,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
               playSound(outcome === 'wrong' ? 'review' : 'correct');
             }}
             onOverride={() => setOutcomes((prev) => ({ ...prev, [key]: 'right' }))}
-            onNext={() => {
-              if (!last) setIndex(index + 1);
-              else if (stage === 'practice') openDialogue();
-              else finish();
-            }}
+            onNext={() => setIndex(index + 1)}
             nextLabel={!last ? 'Continua' : stage === 'practice' && lines.length ? 'Vai al dialogo' : 'Vedi il risultato'}
           />
           {peek && (

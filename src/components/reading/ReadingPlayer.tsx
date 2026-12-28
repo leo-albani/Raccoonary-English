@@ -6,6 +6,7 @@ import { canSpeak, speak, stopSpeaking } from '../../services/speech';
 import { ExercisePlayer, fromLegacyExercise, PlayExercise, PlayOutcome } from '../../ui/ExercisePlayer';
 import { TailProgress } from '../../ui/TailRings';
 import { TapText, useWordLookup } from '../../ui/WordLookup';
+import { NextIsComing } from '../../ui/Waiting';
 
 /**
  * A text to read and then be asked about, full screen.
@@ -20,6 +21,8 @@ interface ReadingPlayerProps {
   targetName: string;
   nativeName: string;
   label: string;
+  /** The text is on screen but its questions are still being written. */
+  pending?: boolean;
   onSaveVocabItem?: (item: VocabItem) => void;
   onSaveExerciseError?: (item: ExerciseError) => void;
   onDone: (right: number, total: number) => void;
@@ -33,6 +36,7 @@ export const ReadingPlayer: React.FC<ReadingPlayerProps> = ({
   targetName,
   nativeName,
   label,
+  pending = false,
   onSaveVocabItem,
   onSaveExerciseError,
   onDone,
@@ -48,23 +52,27 @@ export const ReadingPlayer: React.FC<ReadingPlayerProps> = ({
     [reading]
   );
   const questions = reading.domande || reading.questions || [];
-  const plays: PlayExercise[] = useMemo(
-    () =>
-      questions.map((q, i) =>
-        fromLegacyExercise(
-          {
-            id: q.id || `q_${i}`,
-            tipo: 'multiple_choice',
-            domanda: q.domanda || q.question || '',
-            opzioni: q.opzioni || q.options || [],
-            rispostaCorretta: q.rispostaCorretta || q.correctAnswer || '',
-            spiegazione: q.spiegazione || q.explanation || '',
-          },
-          i
-        )
-      ),
-    [reading] // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  // Each question is prepared once, when it arrives: the ones already on screen never reshuffle.
+  const built = useRef(new Map<string, PlayExercise>());
+  const plays: PlayExercise[] = questions.map((q, i) => {
+    const id = q.id || `q_${i}`;
+    let play = built.current.get(id);
+    if (!play) {
+      play = fromLegacyExercise(
+        {
+          id,
+          tipo: 'multiple_choice',
+          domanda: q.domanda || q.question || '',
+          opzioni: q.opzioni || q.options || [],
+          rispostaCorretta: q.rispostaCorretta || q.correctAnswer || '',
+          spiegazione: q.spiegazione || q.explanation || '',
+        },
+        i
+      );
+      built.current.set(id, play);
+    }
+    return play;
+  });
   const speechOk = useMemo(() => canSpeak(), []);
 
   const [phase, setPhase] = useState<'read' | 'questions'>('read');
@@ -125,12 +133,15 @@ export const ReadingPlayer: React.FC<ReadingPlayerProps> = ({
         ...(options.length >= 2 ? { opzioni: options } : {}),
       });
     }
-    if (index + 1 < plays.length) {
-      setIndex(index + 1);
-      return;
-    }
-    onDone(plays.filter((_, i) => outcomes[i] && outcomes[i] !== 'wrong').length, plays.length);
+    setIndex(index + 1);
   };
+
+  // Past the last question: finished, unless one more is still on its way.
+  useEffect(() => {
+    if (phase === 'questions' && !pending && index >= plays.length) {
+      onDone(plays.filter((_, i) => outcomes[i] && outcomes[i] !== 'wrong').length, plays.length);
+    }
+  }, [phase, pending, index, plays.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const passage = (tappable: boolean) => (
     <div className="space-y-5">
@@ -162,12 +173,22 @@ export const ReadingPlayer: React.FC<ReadingPlayerProps> = ({
     </button>
   );
 
+  if (phase === 'questions' && !plays[index]) {
+    return (
+      <>
+        <div className="flex items-center gap-3 h-12">{closeButton}</div>
+        <NextIsComing label="Sto scrivendo la prossima domanda…" />
+      </>
+    );
+  }
+
   if (phase === 'questions' && plays[index]) {
+    const total = pending ? Math.max(plays.length, 5) : plays.length;
     return (
       <>
         <div className="flex items-center gap-3 h-12">
           {closeButton}
-          <TailProgress value={index / plays.length} className="flex-1" label="Avanzamento delle domande" />
+          <TailProgress value={index / total} className="flex-1" label="Avanzamento delle domande" />
           <button
             type="button"
             onClick={() => setPeek(true)}
@@ -187,7 +208,7 @@ export const ReadingPlayer: React.FC<ReadingPlayerProps> = ({
           }}
           onOverride={() => setOutcomes((prev) => ({ ...prev, [index]: 'right' }))}
           onNext={next}
-          nextLabel={index + 1 < plays.length ? 'Continua' : 'Vedi il risultato'}
+          nextLabel={index + 1 < plays.length || pending ? 'Continua' : 'Vedi il risultato'}
         />
         {peek && (
           <div className="fixed inset-0 z-[70] bg-black/50 flex items-end" onClick={() => setPeek(false)}>
@@ -271,14 +292,14 @@ export const ReadingPlayer: React.FC<ReadingPlayerProps> = ({
               type="button"
               onClick={() => {
                 stop();
-                if (plays.length) {
+                if (plays.length || pending) {
                   setPhase('questions');
                   window.scrollTo(0, 0);
                 } else onDone(0, 0);
               }}
               className="btn-zucca w-full text-base"
             >
-              {plays.length ? `Vai alle domande, ${plays.length}` : 'Ho finito di leggere'}
+              {pending ? 'Vai alle domande' : plays.length ? `Vai alle domande, ${plays.length}` : 'Ho finito di leggere'}
             </button>
           )}
         </div>

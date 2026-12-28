@@ -180,3 +180,46 @@ test('grammar answers: contractions count, endings matter', () => {
   assert.ok(sameSentence('I went to the cinema yesterday', 'I went to the cinema yesterday.'));
   assert.ok(!sameSentence('Yesterday I went to the cinema', 'I went to the cinema yesterday.'));
 });
+
+// ---------------------------------------------------------------- JSON read while it is being written
+import { JsonParts } from '../../api/index';
+
+const feed = (text: string, chunk: number) => {
+  const out: Array<{ k: string; i?: number; v: unknown }> = [];
+  const parts = new JsonParts((p) => out.push(p));
+  for (let i = 0; i < text.length; i += chunk) parts.push(text.slice(i, i + chunk));
+  return out;
+};
+
+test('JsonParts: values and array elements come out as soon as they are complete', () => {
+  const doc = {
+    theory: 'Use "have" + past participle.\n- yes {really} [ok]',
+    count: 3,
+    done: false,
+    exercises: [{ q: 'She ___ here.', options: ['is', 'are'], nested: { a: [1, 2] } }, { q: 'a "quoted" \\ one' }],
+    paragraphs: ['One, two.', 'Three ] four }'],
+    dialogue: { title: 'x', questions: [{ id: 1 }] },
+  };
+  for (const text of [JSON.stringify(doc), JSON.stringify(doc, null, 2), '```json\n' + JSON.stringify(doc) + '\n```']) {
+    for (const chunk of [1, 3, 7, 1000]) {
+      const out = feed(text, chunk);
+      assert.deepEqual(out, [
+        { k: 'theory', v: doc.theory },
+        { k: 'count', v: 3 },
+        { k: 'done', v: false },
+        { k: 'exercises', i: 0, v: doc.exercises[0] },
+        { k: 'exercises', i: 1, v: doc.exercises[1] },
+        { k: 'paragraphs', i: 0, v: 'One, two.' },
+        { k: 'paragraphs', i: 1, v: 'Three ] four }' },
+        { k: 'dialogue', v: doc.dialogue },
+      ]);
+    }
+  }
+});
+
+test('JsonParts: an array at the root, and an answer cut short', () => {
+  const list = [{ termine: 'bill', traduzione: 'conto' }, { termine: 'tip', traduzione: 'mancia' }, 7, 'x'];
+  assert.deepEqual(feed(JSON.stringify(list), 2), list.map((v, i) => ({ k: '', i, v })));
+  const cut = JSON.stringify({ items: [{ a: 1 }, { a: 2 }, { a: 3 }] }).slice(0, 28);
+  assert.deepEqual(feed(cut, 4), [{ k: 'items', i: 0, v: { a: 1 } }, { k: 'items', i: 1, v: { a: 2 } }]);
+});

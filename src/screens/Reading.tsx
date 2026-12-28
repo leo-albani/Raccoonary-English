@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ChefHat,
   Clapperboard,
@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
 import { CEFRLevel, ExerciseError, ReadingText, UserProfile, VocabItem } from '../types';
-import { generateReadingText } from '../services/gemini';
+import { openContent, prepareContent, readingContent } from '../services/content';
+import { Live, useLive } from '../services/live';
+import { WaitScreen } from '../ui/Waiting';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { INTEREST_OPTIONS } from '../data/interests';
 import { playSound } from '../services/sound';
@@ -50,7 +52,7 @@ const TOPIC_ICONS: Record<string, React.ComponentType<{ className?: string }>> =
   Natura: Leaf,
 };
 
-type View = 'setup' | 'loading' | 'reading' | 'result';
+type View = 'setup' | 'reading' | 'result';
 
 export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExerciseError, onCompleteReading, userProfile }) => {
   const activeLevel = (userProfile?.livelloStudioAttivo || userProfile?.currentLevel || 'A1') as CEFRLevel;
@@ -63,7 +65,11 @@ export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExercis
   const [view, setView] = useState<View>('setup');
   const [level, setLevel] = useState<CEFRLevel>(activeLevel);
   const [topic, setTopic] = useState<string>(SURPRISE);
-  const [text, setText] = useState<ReadingText | null>(null);
+  const [live, setLive] = useState<Live<ReadingText> | null>(null);
+  useLive(live);
+  const [session, setSession] = useState(0);
+  const text = live?.value && (live.value.paragraphs || []).some(Boolean) ? live.value : null;
+  const langs = { targetLang, nativeLang, targetName, nativeName };
   const [failed, setFailed] = useState(false);
   const [score, setScore] = useState({ right: 0, total: 0 });
   const [savedWords, setSavedWords] = useState<Set<string>>(new Set());
@@ -71,30 +77,40 @@ export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExercis
   // The learner's own interests come first.
   const topics = [SURPRISE, ...interests.filter((i) => TOPIC_ICONS[i]), ...INTEREST_OPTIONS.filter((i) => !interests.includes(i))];
 
-  const generate = async () => {
-    setView('loading');
+  const generate = () => {
     setFailed(false);
-    try {
-      const data = await generateReadingText(level, topic, targetLang, nativeLang, targetName, nativeName);
-      if (!data.paragraphs?.length && !data.testo) throw new Error('empty');
-      setText(data);
-      setSavedWords(new Set());
-      setView('reading');
-    } catch {
+    setSavedWords(new Set());
+    // From the shelf if one is ready, otherwise written now and shown as it comes.
+    setLive(openContent(readingContent(level, topic, langs)));
+    setSession((n) => n + 1);
+    setView('reading');
+  };
+
+  // The text most likely to be asked next is written ahead: the one for the current choice…
+  useEffect(() => {
+    if (view !== 'setup') return;
+    const timer = setTimeout(() => prepareContent(readingContent(level, topic, langs)), 900);
+    return () => clearTimeout(timer);
+  }, [view, level, topic]); // eslint-disable-line react-hooks/exhaustive-deps
+  // …and, once a text is complete, another one like it.
+  useEffect(() => {
+    if (live?.done && !live.failed && view !== 'setup') prepareContent(readingContent(level, topic, langs));
+  }, [live?.done]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (view === 'reading' && live?.failed && !text) {
       setFailed(true);
       setView('setup');
     }
-  };
+  }, [live?.failed, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (view === 'loading') {
+  if (view === 'reading' && !text) {
     return (
-      <div className="fixed inset-0 z-[60] bg-ground flex flex-col items-center justify-center gap-4 px-6 text-center">
-        <Mascot pose="reading" size={130} />
-        <p className="font-bold text-lg">Scrivo il testo…</p>
-        <p className="text-muted">
-          {topic === SURPRISE ? 'Argomento a sorpresa' : topic}, livello {level}
-        </p>
-      </div>
+      <WaitScreen
+        title="Scrivo il testo…"
+        detail={`${topic === SURPRISE ? 'Argomento a sorpresa' : topic}, livello ${level}`}
+        pose="reading"
+        onCancel={() => setView('setup')}
+      />
     );
   }
 
@@ -103,12 +119,14 @@ export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExercis
       <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
         <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
           <ReadingPlayer
+            key={session}
             reading={text}
             targetLang={targetLang}
             nativeLang={nativeLang}
             targetName={targetName}
             nativeName={nativeName}
             label={`${text.genre && text.genre !== SURPRISE ? text.genre : 'Lettura'} ${text.level || level}`}
+            pending={!live?.done}
             onSaveVocabItem={onSaveVocabItem}
             onSaveExerciseError={onSaveExerciseError}
             onDone={(right, total) => {

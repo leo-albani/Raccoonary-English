@@ -1,7 +1,7 @@
 import React from 'react';
 import { UserProfile, ExerciseError } from '../../types';
 import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../../data/languages';
-import { generateCheckpointQuestions } from '../../services/gemini';
+import { checkpointContent, openContent } from '../../services/content';
 import { QuizRunner } from './QuizRunner';
 
 interface CheckpointModalProps {
@@ -35,7 +35,7 @@ export const CheckpointModal: React.FC<CheckpointModalProps> = ({
     <QuizRunner
       title="Checkpoint"
       loadingText="Preparo le domande su tutto il percorso…"
-      load={() => generateCheckpointQuestions(level, topicsSummary, targetLang, nativeLang, targetName, nativeName)}
+      open={() => openContent(checkpointContent(level, topicsSummary, { targetLang, nativeLang, targetName, nativeName }))}
       lang={targetLang}
       errorTopic={`Checkpoint ${level}`}
       onSaveExerciseError={onSaveExerciseError}

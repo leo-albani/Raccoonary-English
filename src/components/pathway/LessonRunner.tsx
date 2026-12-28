@@ -27,6 +27,12 @@ import { Markdown } from '../../ui/Markdown';
 import { TailProgress } from '../../ui/TailRings';
 import { Confetti, CountUp } from '../../ui/Confetti';
 import { ReadingPlayer } from '../reading/ReadingPlayer';
+import { GrammarLesson } from '../../services/gemini';
+import { grammarContent, openContent, readingContent, wordsContent } from '../../services/content';
+import { Live, stock, useLive } from '../../services/live';
+import { LESSON_WORDS, lessonContent, lessonTopic, weakestWords } from '../../services/ahead';
+import { NextIsComing, WaitScreen } from '../../ui/Waiting';
+import { useGrowing } from '../../ui/useGrowing';
 
 /**
  * One lesson of the path, full screen: new words are shown first and then asked,
@@ -51,7 +57,6 @@ interface LessonRunnerProps {
 
 type Step = 'loading' | 'intro' | 'theory' | 'practice' | 'reading' | 'result' | 'error';
 
-const LESSON_WORDS = 7;
 const PASS_SHARE = 0.5;
 const LESSON_ACORNS = 10;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -87,13 +92,23 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   // grammar
   const [topic, setTopic] = useState<GrammarTopic | null>(null);
-  const [theory, setTheory] = useState('');
-  const [generic, setGeneric] = useState(false);
-  const [rawExercises, setRawExercises] = useState<Exercise[]>([]);
-  // reading
-  const [reading, setReading] = useState<ReadingText | null>(null);
+  // grammar and reading are used while they are still being written
+  const [liveGrammar, setLiveGrammar] = useState<Live<GrammarLesson> | null>(null);
+  const [liveReading, setLiveReading] = useState<Live<ReadingText> | null>(null);
+  useLive(liveGrammar);
+  useLive(liveReading);
+  const langs = { targetLang, nativeLang, targetName, nativeName };
+  const theory = liveGrammar?.value?.theory || '';
+  const generic = Boolean(liveGrammar?.done && liveGrammar.value?.fallback);
+  const grammar = useGrowing<Exercise>(liveGrammar?.value?.exercises || [], (ex, i) => ex.id || `ex_${i}`, (ex, i) => fromLegacyExercise(ex, i), attempt);
+  const rawExercises = grammar.raws;
+  const pending = lesson.tipo === 'grammatica' && Boolean(liveGrammar && !liveGrammar.done);
+  const reading = liveReading?.value && (liveReading.value.paragraphs || []).some(Boolean) ? liveReading.value : null;
   // practice
-  const [plays, setPlays] = useState<PlayExercise[]>([]);
+  const [vocabPlays, setVocabPlays] = useState<PlayExercise[]>([]);
+  const plays = lesson.tipo === 'grammatica' ? grammar.plays : vocabPlays;
+  const roundsRef = useRef<(() => PlayExercise[]) | null>(null);
+  const wordsKeyRef = useRef('');
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<Record<number, PlayOutcome>>({});
   const [score, setScore] = useState({ right: 0, total: 1 });
@@ -110,18 +125,13 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
         if (lesson.tipo === 'vocabolario') {
           const tana = vocabRef.current;
           // A few of the learner's weakest words, and the rest new ones on the lesson's theme.
-          const known = [...tana].sort((a, b) => a.box - b.box || b.wrongCount - a.wrongCount).slice(0, 3);
+          const known = weakestWords(tana);
           const wanted = LESSON_WORDS - known.length;
-          const suggested = await generateSuggestedVocab(
-            wanted,
-            level,
-            targetLang,
-            nativeLang,
-            targetName,
-            nativeName,
-            tana.map((v) => viewOf(v, nativeLang).foreign),
-            lesson.title || lesson.argomentoRiferimento
-          );
+          // Prepared ahead when the path knew this lesson was next; kept until the lesson is passed.
+          const content = lessonContent(lesson, user, tana, allGrammarTopics);
+          wordsKeyRef.current = content.key;
+          const suggested = await openContent(content, true).promise.catch(() => []);
+          if (!alive) return;
           const knownKeys = new Set(tana.map((v) => normalizeLoose(viewOf(v, nativeLang).foreign)));
           const fresh: VocabItem[] = suggested
             .filter((s) => s.termine && s.traduzione && !knownKeys.has(normalizeLoose(s.termine)))
@@ -148,20 +158,18 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
           if (words.length < 3) words = [...fresh, ...tana.slice(0, LESSON_WORDS)].slice(0, LESSON_WORDS);
           if (words.length < 2) throw new Error('no words');
 
-          // Tailor-made wrong answers for the words that have none yet (one request, not waited for long).
+          // Tailor-made wrong answers arrive while the new words are being presented: nothing waits for them.
           const traps: Record<string, Array<{ term: string; translation: string }>> = {};
           const needTraps = words.filter((w) => !w.confusables?.length);
           if (needTraps.length) {
-            await Promise.race([
-              fetchConfusables(
-                needTraps.map((w) => ({ id: w.id, term: viewOf(w, nativeLang).foreign, translation: viewOf(w, nativeLang).native })),
-                targetName.toLowerCase(),
-                nativeName.toLowerCase()
-              ).then((result) => Object.assign(traps, result)),
-              sleep(2500),
-            ]);
+            fetchConfusables(
+              needTraps.map((w) => ({ id: w.id, term: viewOf(w, nativeLang).foreign, translation: viewOf(w, nativeLang).native })),
+              targetName.toLowerCase(),
+              nativeName.toLowerCase()
+            )
+              .then((result) => Object.assign(traps, result))
+              .catch(() => {});
           }
-          if (!alive) return;
 
           const pool = [...tana, ...fresh].map((v) => viewOf(v, nativeLang));
           const ctx = {
@@ -181,6 +189,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             const view = viewOf(item, nativeLang);
             return fromReviewExercise(buildVocabExercise(card, item, ctx), card.key, `${view.foreign} = ${view.native}`);
           };
+          const buildRounds = (): PlayExercise[] => {
           // First recognise every word, then use it.
           const first = shuffle(words).map((w) => ask(w, 'choose_meaning', 1));
           const second = shuffle(words).map((w) => {
@@ -190,29 +199,22 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
             if (freshIds.has(w.id)) return ask(w, baseForm ? 'cloze_choice' : 'choose_word', 2);
             return ask(w, w.box >= 3 ? (cloze ? 'cloze_type' : 'type_word') : baseForm ? 'cloze_choice' : 'choose_word', 2);
           });
-          const all = [...first, ...second].filter((p): p is PlayExercise => Boolean(p));
-          if (!all.length) throw new Error('no exercises');
+          return [...first, ...second].filter((p): p is PlayExercise => Boolean(p));
+          };
+          roundsRef.current = buildRounds;
           setNewWords(fresh);
-          setPlays(all);
-          setStep(fresh.length ? 'intro' : 'practice');
+          if (fresh.length) setStep('intro');
+          else {
+            setVocabPlays(buildRounds());
+            setStep('practice');
+          }
         } else if (lesson.tipo === 'grammatica') {
-          const found =
-            allGrammarTopics.find((tp) => tp.id === lesson.argomentoRiferimento) ||
-            allGrammarTopics.find((tp) => tp.level === level) ||
-            allGrammarTopics[0];
+          const found = lessonTopic(lesson, level, allGrammarTopics);
           setTopic(found);
-          const result = await generateGrammarLesson(found.name, found.level || level, targetLang, nativeLang, targetName, nativeName);
-          if (!alive) return;
-          if (!result.exercises.length) throw new Error('no exercises');
-          setTheory(result.theory);
-          setGeneric(result.fallback);
-          setRawExercises(result.exercises);
-          setPlays(result.exercises.map((ex, i) => fromLegacyExercise(ex, i)));
+          setLiveGrammar(openContent(lessonContent(lesson, user, vocabRef.current, allGrammarTopics)));
           setStep('theory');
         } else {
-          const text = await generateReadingText(level, lesson.argomentoRiferimento || 'Sorprendimi', targetLang, nativeLang, targetName, nativeName);
-          if (!alive) return;
-          setReading(text);
+          setLiveReading(openContent(lessonContent(lesson, user, vocabRef.current, allGrammarTopics)));
           setStep('reading');
         }
       } catch {
@@ -269,9 +271,24 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
         ...(ex.opzioni && ex.opzioni.length >= 2 ? { opzioni: ex.opzioni } : {}),
       });
     }
-    if (index + 1 < plays.length) setIndex(index + 1);
-    else finishPractice(outcomes);
+    setIndex(index + 1);
   };
+
+  // Past the last exercise: the result, unless more exercises are still being written.
+  useEffect(() => {
+    if (step === 'practice' && !pending && plays.length > 0 && index >= plays.length) finishPractice(outcomes);
+  }, [step, pending, index, plays.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Content that never arrived.
+  useEffect(() => {
+    if (step === 'theory' && liveGrammar?.done && !plays.length) setStep('error');
+    if (step === 'reading' && liveReading?.done && !reading) setStep('error');
+  }, [step, liveGrammar?.done, liveReading?.done, plays.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A passed vocabulary lesson gives its words back: next time the theme gets new ones.
+  useEffect(() => {
+    if (step === 'result' && wordsKeyRef.current && score.right / Math.max(1, score.total) >= PASS_SHARE) stock.drop(wordsKeyRef.current);
+  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleSave = (word: VocabItem) => {
     if (savedIds.has(word.id)) return;
@@ -314,15 +331,8 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
   return (
     <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
       <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
-        {step === 'loading' && (
-          <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center pb-10">
-            <Mascot pose="digging" size={130} />
-            <p className="font-bold text-lg">Preparo la lezione…</p>
-            <p className="text-muted">{title}</p>
-            <button type="button" onClick={onClose} className="text-sm font-bold text-muted h-11 px-4 cursor-pointer">
-              Annulla
-            </button>
-          </div>
+        {(step === 'loading' || (step === 'theory' && !theory && !plays.length) || (step === 'reading' && !reading)) && (
+          <WaitScreen title="Preparo la lezione…" detail={title} pose="digging" onCancel={onClose} />
         )}
 
         {step === 'error' && (
@@ -382,7 +392,10 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                   onClick={() => {
                     haptic.tap();
                     if (introIndex + 1 < newWords.length) setIntroIndex(introIndex + 1);
-                    else setStep('practice');
+                    else {
+                      setVocabPlays(roundsRef.current ? roundsRef.current() : []);
+                      setStep('practice');
+                    }
                   }}
                   className="btn-zucca w-full text-base"
                 >
@@ -394,7 +407,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
         )}
 
         {/* The rule before the exercises */}
-        {step === 'theory' && topic && (
+        {step === 'theory' && topic && (theory || plays.length > 0) && (
           <>
             <div className="flex items-center gap-3 h-12">
               {closeButton}
@@ -414,11 +427,18 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 </p>
               )}
               <div className="sticky bottom-0 mt-auto pt-6 pb-1 bg-gradient-to-t from-ground via-ground to-transparent">
-                <button type="button" onClick={() => setStep('practice')} className="btn-zucca w-full text-base">
-                  Fai gli esercizi, {plays.length}
+                <button type="button" onClick={() => setStep('practice')} disabled={!plays.length} className="btn-zucca w-full text-base">
+                  {!plays.length ? 'Preparo gli esercizi…' : pending ? 'Fai gli esercizi' : `Fai gli esercizi, ${plays.length}`}
                 </button>
               </div>
             </div>
+          </>
+        )}
+
+        {step === 'practice' && !plays[index] && (
+          <>
+            <div className="flex items-center gap-3 h-12">{closeButton}</div>
+            <NextIsComing />
           </>
         )}
 
@@ -426,9 +446,9 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
           <>
             <div className="flex items-center gap-3 h-12">
               {closeButton}
-              <TailProgress value={index / plays.length} className="flex-1" label="Avanzamento della lezione" />
+              <TailProgress value={index / (pending ? Math.max(plays.length, 10) : plays.length)} className="flex-1" label="Avanzamento della lezione" />
               <span className="shrink-0 text-sm font-bold tabular-nums text-muted">
-                {index + 1}/{plays.length}
+                {index + 1}/{pending ? Math.max(plays.length, 10) : plays.length}
               </span>
             </div>
             <ExercisePlayer
@@ -441,13 +461,15 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
               }}
               onOverride={() => setOutcomes((prev) => ({ ...prev, [index]: 'right' }))}
               onNext={next}
-              nextLabel={index + 1 < plays.length ? 'Continua' : 'Vedi il risultato'}
+              nextLabel={index + 1 < plays.length || pending ? 'Continua' : 'Vedi il risultato'}
             />
           </>
         )}
 
         {step === 'reading' && reading && (
           <ReadingPlayer
+            key={attempt}
+            pending={!liveReading?.done}
             reading={reading}
             targetLang={targetLang}
             nativeLang={nativeLang}

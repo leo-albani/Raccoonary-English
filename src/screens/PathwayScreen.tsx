@@ -5,6 +5,7 @@ import { UserProfile, CEFRLevel, GrammarTopicProgress, VocabItem, LessonPath, Le
 import { GRAMMAR_SYLLABUS } from '../data/grammarSyllabus';
 import { NavTab } from '../components/Navigation';
 import { LessonRunner } from '../components/pathway/LessonRunner';
+import { prepareOnPath } from '../services/ahead';
 import { CheckpointModal } from '../components/pathway/CheckpointModal';
 import { MiniTestModal } from '../components/pathway/MiniTestModal';
 import { createDefaultLessonPath } from '../services/lessonPathGenerator';
@@ -74,6 +75,11 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
   useEffect(() => {
     if (!loadingPath) currentRef.current?.scrollIntoView({ block: 'center' });
   }, [loadingPath]);
+
+  // The next stop is written ahead: when the path opens, and again each time a lesson is completed.
+  useEffect(() => {
+    if (lessonPath) prepareOnPath(lessonPath, user, vocabItems);
+  }, [lessonPath]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load or Initialize Path
   useEffect(() => {

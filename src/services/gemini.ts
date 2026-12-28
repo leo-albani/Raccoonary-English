@@ -1,4 +1,5 @@
 import { AnswerEvaluationResult, Exercise, PhraseDeepDiveResult, ReadingText, ReadingQuestion, CEFRLevel, TranslationResult, WordDeepDiveResult, WordExplanationResult, ScenarioContent } from '../types';
+import { postLive } from './live';
 import { SEED_SCENARIOS } from '../data/scenarioSeeds';
 
 const distractorsCache = new Map<string, string[]>();
@@ -119,6 +120,13 @@ export async function evaluateUserAnswer(
   }
 }
 
+export type SuggestedWord = { termine: string; traduzione: string; esempio: string; esempioTraduzione?: string };
+
+const validWords = (list: any): SuggestedWord[] =>
+  (Array.isArray(list) ? list : []).filter(
+    (w: any) => w && typeof w.termine === 'string' && w.termine.trim() && typeof w.traduzione === 'string' && w.traduzione.trim()
+  );
+
 export async function generateSuggestedVocab(
   count: number = 6,
   level: string = 'A1',
@@ -127,21 +135,16 @@ export async function generateSuggestedVocab(
   targetName?: string,
   nativeName?: string,
   existingTerms: string[] = [],
-  topic: string = ''
-): Promise<Array<{ termine: string; traduzione: string; esempio: string; esempioTraduzione?: string }>> {
+  topic: string = '',
+  onUpdate?: (words: SuggestedWord[]) => void
+): Promise<SuggestedWord[]> {
   try {
-    const res = await fetch('/api/generate-suggested-vocab', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ count, level, targetLang, nativeLang, targetName, nativeName, existingTerms, topic }),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Server returned ${res.status}`);
-    }
-
-    const data = await res.json();
-    return data.items || [];
+    const data = await postLive<{ items?: SuggestedWord[] }>(
+      '/api/generate-suggested-vocab',
+      { count, level, targetLang, nativeLang, targetName, nativeName, existingTerms, topic },
+      onUpdate ? (raw) => onUpdate(validWords(raw)) : undefined
+    );
+    return validWords(data.items);
   } catch (err) {
     console.warn('Failed to generate suggested vocab via API, using level fallback:', err);
     return [];
@@ -160,25 +163,14 @@ export async function generateGrammarExercises(
 }
 
 /** The explanation written for the topic together with its exercises (the explanation used to be thrown away). */
-export async function generateGrammarLesson(
-  topicName: string,
-  level: string = 'A1',
-  targetLang?: string,
-  nativeLang?: string,
-  targetName?: string,
-  nativeName?: string
-): Promise<{ theory: string; exercises: Exercise[]; fallback: boolean }> {
-  const res = await fetch('/api/generate-grammar', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ topicName, level, targetLang, nativeLang, targetName, nativeName }),
-  });
+export interface GrammarLesson {
+  theory: string;
+  exercises: Exercise[];
+  fallback: boolean;
+}
 
-  if (!res.ok) {
-    throw new Error('Non sono riuscito a generare gli esercizi al momento.');
-  }
-
-  const data = await res.json();
+function normaliseGrammar(data: any): GrammarLesson {
+  data = data && !Array.isArray(data) ? data : {};
   const rawList: any[] = data.exercises || [];
   const theory = typeof data.theory === 'string' ? data.theory : '';
 
@@ -233,28 +225,31 @@ export async function generateGrammarLesson(
   return { theory, exercises, fallback: Boolean(data.fallback) };
 }
 
-export async function generateReadingText(
+export async function generateGrammarLesson(
+  topicName: string,
   level: string = 'A1',
-  genre: string = 'Sorprendimi',
   targetLang?: string,
   nativeLang?: string,
   targetName?: string,
-  nativeName?: string
-): Promise<ReadingText> {
-  const res = await fetch('/api/generate-reading', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ level, genre, targetLang, nativeLang, targetName, nativeName }),
-  });
-
-  if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    const detailMsg = errData.details ? `: ${errData.details}` : (errData.error ? `: ${errData.error}` : '');
-    throw new Error(`Non sono riuscito a generare il brano di lettura${detailMsg}`);
+  nativeName?: string,
+  onUpdate?: (lesson: GrammarLesson) => void,
+  skipTheory: boolean = false
+): Promise<GrammarLesson> {
+  let data: any;
+  try {
+    data = await postLive<any>(
+      '/api/generate-grammar',
+      { topicName, level, targetLang, nativeLang, targetName, nativeName, skipTheory },
+      onUpdate ? (raw) => onUpdate(normaliseGrammar(raw)) : undefined
+    );
+  } catch {
+    throw new Error('Non sono riuscito a generare gli esercizi al momento.');
   }
+  return normaliseGrammar(data);
+}
 
-  const raw = await res.json();
-
+export function normaliseReading(raw: any, level: string, genre: string): ReadingText {
+  raw = raw && !Array.isArray(raw) ? raw : {};
   // Normalize paragraphs and full text
   const paragraphs: string[] = Array.isArray(raw.paragraphs) && raw.paragraphs.length > 0
     ? raw.paragraphs
@@ -331,6 +326,30 @@ export async function generateReadingText(
     questions: domande,
     vocabulary: raw.vocabulary || [],
   };
+}
+
+
+export async function generateReadingText(
+  level: string = 'A1',
+  genre: string = 'Sorprendimi',
+  targetLang?: string,
+  nativeLang?: string,
+  targetName?: string,
+  nativeName?: string,
+  onUpdate?: (text: ReadingText) => void
+): Promise<ReadingText> {
+  let raw: any;
+  try {
+    raw = await postLive<any>(
+      '/api/generate-reading',
+      { level, genre, targetLang, nativeLang, targetName, nativeName },
+      onUpdate ? (partial) => onUpdate(normaliseReading(partial, level, genre)) : undefined
+    );
+  } catch {
+    throw new Error('Non sono riuscito a generare il brano di lettura');
+  }
+  if (!raw || raw.error) throw new Error('Non sono riuscito a generare il brano di lettura');
+  return normaliseReading(raw, level, genre);
 }
 
 export async function explainWordInContext(
@@ -487,6 +506,30 @@ export async function generateLevelTest(
   return data.questions || [];
 }
 
+/** A scenario still being written: whatever is there, in the shape the screens expect. */
+function partialScenario(raw: any, scenarioId: string, fallbackTitle: string): ScenarioContent {
+  raw = raw && !Array.isArray(raw) ? raw : {};
+  const exercises = (Array.isArray(raw.exercises) ? raw.exercises : []).map((ex: any, i: number) => ({
+    ...ex,
+    id: ex.id || `ex_${i + 1}`,
+    ...(Array.isArray(ex.acceptedAnswers) && !ex.accepted ? { accepted: ex.acceptedAnswers } : {}),
+  }));
+  const d = raw.dialogue && typeof raw.dialogue === 'object' ? raw.dialogue : null;
+  return {
+    scenarioId,
+    scenarioTitle: typeof raw.scenarioTitle === 'string' && raw.scenarioTitle.trim() ? raw.scenarioTitle : fallbackTitle,
+    vocabulary: (Array.isArray(raw.vocabulary) ? raw.vocabulary : []).filter((v: any) => v && v.termine && v.traduzione),
+    exercises,
+    dialogue: {
+      title: d?.title || '',
+      context: d?.context || '',
+      text: typeof d?.text === 'string' ? d.text : '',
+      speakers: Array.isArray(d?.speakers) ? d.speakers : [],
+      questions: (Array.isArray(d?.questions) ? d.questions : []).filter((q: any) => q && q.domanda && q.rispostaCorretta),
+    },
+  };
+}
+
 export async function generateScenarioContent(
   scenarioContext: string,
   scenarioId: string = 'custom',
@@ -494,28 +537,15 @@ export async function generateScenarioContent(
   nativeLang: string = 'it',
   targetLang: string = 'en',
   nativeName: string = 'Italiano',
-  targetName: string = 'Inglese'
+  targetName: string = 'Inglese',
+  onUpdate?: (content: ScenarioContent) => void
 ): Promise<ScenarioContent> {
   try {
-    const res = await fetch('/api/generate-scenario', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        scenarioContext,
-        scenarioId,
-        level,
-        nativeLang,
-        targetLang,
-        nativeName,
-        targetName,
-      }),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Server returned status ${res.status}`);
-    }
-
-    const data: ScenarioContent = await res.json();
+    const data = await postLive<ScenarioContent>(
+      '/api/generate-scenario',
+      { scenarioContext, scenarioId, level, nativeLang, targetLang, nativeName, targetName },
+      onUpdate ? (raw) => onUpdate(partialScenario(raw, scenarioId, scenarioContext)) : undefined
+    );
     if (data && data.vocabulary && data.vocabulary.length > 0) {
       return data;
     }
@@ -532,31 +562,46 @@ export async function generateScenarioContent(
   }
 }
 
+function quizQuestions(raw: any, prefix: string): any[] {
+  return (Array.isArray(raw) ? raw : [])
+    .map((q: any, idx: number) => {
+      const text = String(q?.domanda || q?.question || '').trim();
+      const ans = String(q?.rispostaCorretta || q?.correctAnswer || '').trim();
+      const options = Array.isArray(q?.opzioni) ? q.opzioni : Array.isArray(q?.options) ? q.options : [];
+      return {
+        ...q,
+        id: q?.id || `${prefix}_${idx + 1}`,
+        tipo: q?.tipo || q?.type || 'multiple_choice',
+        type: q?.tipo || q?.type || 'multiple_choice',
+        lezioneTipo: q?.lezioneTipo || 'vocabolario',
+        domanda: text,
+        question: text,
+        opzioni: options,
+        options,
+        rispostaCorretta: ans,
+        correctAnswer: ans,
+        spiegazione: q?.spiegazione || q?.explanation || '',
+        explanation: q?.spiegazione || q?.explanation || '',
+      };
+    })
+    .filter((q: any) => q.domanda.length >= 3 && q.rispostaCorretta.length >= 1);
+}
+
 export async function generateCheckpointQuestions(
   level: string = 'A1',
   topicsSummary: string[] = [],
   targetLang: string = 'en',
   nativeLang: string = 'it',
   targetName: string = 'Inglese',
-  nativeName: string = 'Italiano'
+  nativeName: string = 'Italiano',
+  onUpdate?: (questions: any[]) => void
 ): Promise<any[]> {
-  try {
-    const res = await fetch('/api/generate-checkpoint', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ level, topicsSummary, targetLang, nativeLang, targetName, nativeName }),
-    });
-
-    if (!res.ok) {
-      throw new Error('Impossibile generare il checkpoint al momento.');
-    }
-
-    const data = await res.json();
-    return data.questions || [];
-  } catch (err: any) {
-    console.error('Error in generateCheckpointQuestions:', err);
-    throw err;
-  }
+  const data = await postLive<{ questions?: any[] }>(
+    '/api/generate-checkpoint',
+    { level, topicsSummary, targetLang, nativeLang, targetName, nativeName },
+    onUpdate ? (raw) => onUpdate(quizQuestions(raw, 'cp')) : undefined
+  );
+  return data.questions || [];
 }
 
 export async function generateMiniTestQuestions(
@@ -565,24 +610,13 @@ export async function generateMiniTestQuestions(
   targetLang: string = 'en',
   nativeLang: string = 'it',
   targetName: string = 'Inglese',
-  nativeName: string = 'Italiano'
+  nativeName: string = 'Italiano',
+  onUpdate?: (questions: any[]) => void
 ): Promise<any[]> {
-  try {
-    const res = await fetch('/api/generate-mini-test', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ currentLevel, nextLevel, targetLang, nativeLang, targetName, nativeName }),
-    });
-
-    if (!res.ok) {
-      throw new Error('Impossibile generare il mini-test al momento.');
-    }
-
-    const data = await res.json();
-    return data.questions || [];
-  } catch (err: any) {
-    console.error('Error in generateMiniTestQuestions:', err);
-    throw err;
-  }
+  const data = await postLive<{ questions?: any[] }>(
+    '/api/generate-mini-test',
+    { currentLevel, nextLevel, targetLang, nativeLang, targetName, nativeName },
+    onUpdate ? (raw) => onUpdate(quizQuestions(raw, 'mt')) : undefined
+  );
+  return data.questions || [];
 }
-

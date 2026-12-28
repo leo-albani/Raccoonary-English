@@ -11,7 +11,11 @@ import {
   VocabItem,
 } from '../types';
 import { GRAMMAR_SYLLABUS, IRREGULAR_VERBS } from '../data/grammarSyllabus';
-import { generateGrammarLesson } from '../services/gemini';
+import { GrammarLesson } from '../services/gemini';
+import { grammarContent, openContent, prepareContent } from '../services/content';
+import { Live, useLive } from '../services/live';
+import { NextIsComing } from '../ui/Waiting';
+import { useGrowing } from '../ui/useGrowing';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { playSound } from '../services/sound';
 import { canSpeak, speak } from '../services/speech';
@@ -86,12 +90,23 @@ export const Grammar: React.FC<GrammarProps> = ({
     selectedTopicId ? allTopics.find((tp) => tp.id === selectedTopicId) || null : null
   );
 
-  const [loading, setLoading] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [theory, setTheory] = useState('');
-  const [generic, setGeneric] = useState(false);
-  const [rawExercises, setRawExercises] = useState<Exercise[]>([]);
-  const [plays, setPlays] = useState<PlayExercise[]>([]);
+  // The lesson is used while it is being written: the rule first, then one exercise after the other.
+  const [live, setLive] = useState<Live<GrammarLesson> | null>(null);
+  useLive(live);
+  const [session, setSession] = useState(0);
+  const langs = { targetLang, nativeLang, targetName, nativeName };
+  const lesson = live?.value || null;
+  const pending = Boolean(live && !live.done);
+  const theory = lesson?.theory || '';
+  const generic = Boolean(live?.done && lesson?.fallback);
+  const { plays, raws: rawExercises } = useGrowing<Exercise>(
+    lesson?.exercises || [],
+    (ex, i) => ex.id || `ex_${i}`,
+    (ex, i) => fromLegacyExercise(ex, i),
+    session
+  );
+  const loading = pending && !plays.length;
+  const loadFailed = Boolean(live?.done && (live.failed || !plays.length));
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<Record<number, PlayOutcome>>({});
   const requestRef = useRef(0);
@@ -109,27 +124,10 @@ export const Grammar: React.FC<GrammarProps> = ({
     window.scrollTo(0, 0);
   }, [view, topic]);
 
-  const loadLesson = async (target: GrammarTopic) => {
-    const request = ++requestRef.current;
-    setLoading(true);
-    setLoadFailed(false);
-    setTheory('');
-    setGeneric(false);
-    setRawExercises([]);
-    setPlays([]);
-    try {
-      const lesson = await generateGrammarLesson(target.name, target.level, targetLang, nativeLang, targetName, nativeName);
-      if (request !== requestRef.current) return;
-      setTheory(lesson.theory);
-      setGeneric(lesson.fallback);
-      setRawExercises(lesson.exercises);
-      setPlays(lesson.exercises.map((ex, i) => fromLegacyExercise(ex, i)));
-      if (!lesson.exercises.length) setLoadFailed(true);
-    } catch {
-      if (request === requestRef.current) setLoadFailed(true);
-    } finally {
-      if (request === requestRef.current) setLoading(false);
-    }
+  const loadLesson = (target: GrammarTopic) => {
+    requestRef.current++;
+    setSession((n) => n + 1);
+    setLive(openContent(grammarContent(target.name, target.level, langs)));
   };
 
   const openTopic = (target: GrammarTopic) => {
@@ -141,8 +139,17 @@ export const Grammar: React.FC<GrammarProps> = ({
 
   // Arriving from the Home with a topic already chosen
   useEffect(() => {
-    if (topic && view === 'topic' && !loading && !plays.length && !loadFailed) loadLesson(topic);
+    if (topic && view === 'topic' && !live) loadLesson(topic);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // On the list, the exercises of the topic the learner is most likely to open next are written ahead.
+  useEffect(() => {
+    if (view !== 'list') return;
+    const nextUp = allTopics.find((tp) => tp.level === activeLevel && !grammarProgress[tp.id]?.passed);
+    if (!nextUp) return;
+    const timer = setTimeout(() => prepareContent(grammarContent(nextUp.name, nextUp.level, langs)), 1200);
+    return () => clearTimeout(timer);
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startPractice = () => {
     setIndex(0);
@@ -197,13 +204,41 @@ export const Grammar: React.FC<GrammarProps> = ({
   const next = () => {
     // The mistake is filed for review only now, so "it was right" can still take it back.
     if (outcomes[index] === 'wrong' && rawExercises[index]) recordError(rawExercises[index]);
-    if (index + 1 < plays.length) setIndex(index + 1);
-    else finish(outcomes);
+    setIndex(index + 1);
   };
+
+  // Past the last exercise: the result, unless more exercises are still being written.
+  useEffect(() => {
+    if (view === 'practice' && !pending && plays.length > 0 && index >= plays.length) finish(outcomes);
+  }, [view, pending, index, plays.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // While the learner looks at the result, the next set for this topic is prepared.
+  useEffect(() => {
+    if (view === 'result' && topic) prepareContent(grammarContent(topic.name, topic.level, langs));
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- Exercises ---------- */
 
+  if (view === 'practice' && topic && !plays[index]) {
+    return (
+      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
+        <div className="flex items-center h-12">
+          <button
+            type="button"
+            onClick={() => setView('topic')}
+            className="shrink-0 w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+            aria-label="Esci dagli esercizi"
+          >
+            <X className="w-6 h-6" />
+          </button>
+        </div>
+        <NextIsComing />
+      </div>
+    );
+  }
+
   if (view === 'practice' && topic && plays[index]) {
+    const total = pending ? Math.max(plays.length, 10) : plays.length;
     return (
       <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
         <div className="flex items-center gap-3 h-12">
@@ -215,9 +250,9 @@ export const Grammar: React.FC<GrammarProps> = ({
           >
             <X className="w-6 h-6" />
           </button>
-          <TailProgress value={index / plays.length} className="flex-1" label="Avanzamento degli esercizi" />
+          <TailProgress value={index / total} className="flex-1" label="Avanzamento degli esercizi" />
           <span className="shrink-0 text-sm font-bold tabular-nums text-muted">
-            {index + 1}/{plays.length}
+            {index + 1}/{total}
           </span>
         </div>
         <ExercisePlayer
@@ -230,7 +265,7 @@ export const Grammar: React.FC<GrammarProps> = ({
           }}
           onOverride={() => setOutcomes((prev) => ({ ...prev, [index]: 'right' }))}
           onNext={next}
-          nextLabel={index + 1 < plays.length ? 'Continua' : 'Vedi il risultato'}
+          nextLabel={index + 1 < plays.length || pending ? 'Continua' : 'Vedi il risultato'}
         />
       </div>
     );
@@ -306,7 +341,6 @@ export const Grammar: React.FC<GrammarProps> = ({
           type="button"
           onClick={() => {
             requestRef.current++;
-            setLoading(false);
             setView('list');
           }}
           className="flex items-center gap-1.5 h-10 -ml-1 pr-3 text-sm font-bold text-muted hover:text-ink cursor-pointer"
@@ -338,10 +372,10 @@ export const Grammar: React.FC<GrammarProps> = ({
           </ul>
         )}
 
-        {loading && (
+        {pending && !theory && (
           <div className="flex items-center gap-3.5 mt-8">
             <Mascot pose="thinking" size={72} disableEntrance />
-            <p className="leading-snug">Scrivo la spiegazione e preparo gli esercizi. Ci metto qualche secondo.</p>
+            <p className="leading-snug">Scrivo la spiegazione…</p>
           </div>
         )}
 
@@ -371,7 +405,7 @@ export const Grammar: React.FC<GrammarProps> = ({
               </button>
             ) : (
               <button type="button" onClick={startPractice} disabled={loading || !plays.length} className="btn-zucca w-full text-base">
-                {loading ? 'Preparo gli esercizi…' : `Fai gli esercizi, ${plays.length}`}
+                {loading ? 'Preparo gli esercizi…' : pending ? 'Fai gli esercizi' : `Fai gli esercizi, ${plays.length}`}
               </button>
             )}
           </div>

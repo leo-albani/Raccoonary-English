@@ -1,7 +1,7 @@
 import React from 'react';
 import { UserProfile, ExerciseError } from '../../types';
 import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../../data/languages';
-import { generateMiniTestQuestions } from '../../services/gemini';
+import { miniTestContent, openContent } from '../../services/content';
 import { QuizRunner } from './QuizRunner';
 
 interface MiniTestModalProps {
@@ -35,7 +35,7 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
     <QuizRunner
       title={`Mini test ${nextLevel}`}
       loadingText={`Preparo le domande di livello ${nextLevel}…`}
-      load={() => generateMiniTestQuestions(currentLevel, nextLevel, targetLang, nativeLang, targetName, nativeName)}
+      open={() => openContent(miniTestContent(currentLevel, nextLevel, { targetLang, nativeLang, targetName, nativeName }))}
       lang={targetLang}
       errorTopic={`Mini test ${nextLevel}`}
       onSaveExerciseError={onSaveExerciseError}

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const app = express();
 const router = express.Router();
@@ -9,9 +10,172 @@ const router = express.Router();
 router.use((req, res, next) => {
   const started = Date.now();
   res.on("finish", () => {
-    console.log(`[tempo] ${req.method} ${req.path} ${res.statusCode} ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    if (req.method === "POST") console.log(`[tempo] ${req.path} ${res.statusCode} ${((Date.now() - started) / 1000).toFixed(1)}s`);
   });
   next();
+});
+
+/**
+ * The pieces of a JSON answer as soon as each one is complete, while the rest is still being written:
+ * every value of the root object, every element of an array that sits at the root or directly under a root key.
+ * { "theory": "...", "exercises": [ {...}, {...} ] }  ->  {k:"theory", v}, {k:"exercises", i:0, v}, {k:"exercises", i:1, v}
+ */
+export class JsonParts {
+  private stack: string[] = [];
+  private inStr = false;
+  private esc = false;
+  private key = "";
+  private keyBuf: string | null = null;
+  private expectValue = false;
+  private unit: string | null = null;
+  private unitDepth = 0;
+  private unitKind: "string" | "scalar" | "container" = "container";
+  private index = 0;
+
+  constructor(private emit: (part: { k: string; i?: number; v: unknown }) => void) {}
+
+  push(text: string): void {
+    for (const ch of text) this.step(ch);
+  }
+
+  private step(ch: string): void {
+    if (this.unit !== null) {
+      if (this.unitKind === "scalar") {
+        if (ch === "," || ch === "}" || ch === "]" || /\s/.test(ch)) {
+          const text = this.unit;
+          this.unit = null;
+          this.finish(text);
+          if (!/\s/.test(ch)) this.structural(ch);
+        } else this.unit += ch;
+        return;
+      }
+      this.unit += ch;
+      if (this.inStr) {
+        if (this.esc) this.esc = false;
+        else if (ch === "\\") this.esc = true;
+        else if (ch === '"') {
+          this.inStr = false;
+          if (this.unitKind === "string") this.close();
+        }
+        return;
+      }
+      if (ch === '"') this.inStr = true;
+      else if (ch === "{" || ch === "[") this.stack.push(ch);
+      else if (ch === "}" || ch === "]") {
+        this.stack.pop();
+        if (this.stack.length === this.unitDepth) this.close();
+      }
+      return;
+    }
+    if (this.inStr) {
+      // Only the keys of the root object are read here.
+      if (this.esc) {
+        this.esc = false;
+        this.keyBuf += ch;
+      } else if (ch === "\\") this.esc = true;
+      else if (ch === '"') {
+        this.inStr = false;
+        this.key = this.keyBuf || "";
+        this.keyBuf = null;
+      } else this.keyBuf += ch;
+      return;
+    }
+    this.structural(ch);
+  }
+
+  private structural(ch: string): void {
+    if (/\s/.test(ch)) return;
+    const depth = this.stack.length;
+    const top = this.stack[depth - 1];
+    if (depth === 0) {
+      // Anything before the first bracket (a code fence, a stray word) is skipped.
+      if (ch === "{" || ch === "[") {
+        this.stack.push(ch);
+        this.index = 0;
+      }
+      return;
+    }
+    if (depth === 1 && top === "{") {
+      if (!this.expectValue) {
+        if (ch === '"') {
+          this.inStr = true;
+          this.keyBuf = "";
+        } else if (ch === ":") this.expectValue = true;
+        else if (ch === "}") this.stack.pop();
+        return;
+      }
+      this.expectValue = false;
+      if (ch === "[") {
+        this.stack.push("[");
+        this.index = 0;
+        return;
+      }
+      this.open(ch, 1);
+      return;
+    }
+    // Inside a streamed array: at the root, or directly under a root key.
+    if (ch === "]") {
+      this.stack.pop();
+      return;
+    }
+    if (ch === ",") return;
+    this.open(ch, depth);
+  }
+
+  private open(ch: string, depth: number): void {
+    this.unit = ch;
+    this.unitDepth = depth;
+    if (ch === '"') {
+      this.unitKind = "string";
+      this.inStr = true;
+    } else if (ch === "{" || ch === "[") {
+      this.unitKind = "container";
+      this.stack.push(ch);
+    } else this.unitKind = "scalar";
+  }
+
+  private close(): void {
+    const text = this.unit || "";
+    this.unit = null;
+    this.finish(text);
+  }
+
+  private finish(text: string): void {
+    let v: unknown;
+    try {
+      v = JSON.parse(text);
+    } catch {
+      return;
+    }
+    const inArray = this.stack[this.stack.length - 1] === "[";
+    if (this.stack.length === 1 && inArray) this.emit({ k: "", i: this.index++, v });
+    else if (inArray) this.emit({ k: this.key, i: this.index++, v });
+    else this.emit({ k: this.key, v });
+  }
+}
+
+/**
+ * Stream mode. A request sent with the header "x-stream: 1" gets its answer as lines of JSON:
+ * the pieces the model has finished so far ({t:"part"}), then the endpoint's usual answer ({t:"final"}).
+ * The handlers do not change: the AI client below notices the open stream and feeds it.
+ */
+const liveStream = new AsyncLocalStorage<{ write: (line: unknown) => void }>();
+
+router.use((req, res, next) => {
+  if (req.headers["x-stream"] !== "1") return next();
+  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("X-Accel-Buffering", "no");
+  const write = (line: unknown) => {
+    if (!res.writableEnded) res.write(JSON.stringify(line) + "\n");
+  };
+  res.json = ((body: unknown) => {
+    write({ t: "final", data: body });
+    res.end();
+    return res;
+  }) as typeof res.json;
+  write({ t: "open" });
+  liveStream.run({ write }, next);
 });
 
 app.use(express.json({ limit: "10mb" }));
@@ -20,7 +184,7 @@ app.use(express.json({ limit: "10mb" }));
 app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-stream");
   if (req.method === "OPTIONS") {
     return res.status(200).end();
   }
@@ -28,12 +192,19 @@ app.use((req, res, next) => {
 });
 
 // Initialize Gemini Client lazily or safely
+/** How much the model may "think" before answering. The default (medium) is where most of the waiting came from. */
+function thinkingFor(model: string, wanted?: string): string {
+  // 3.7 Flash refuses MINIMAL.
+  if (wanted === "MINIMAL" && !/3\.7|3\.8|gemini-4/.test(model)) return "MINIMAL";
+  return "LOW";
+}
+
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY environment variable is not defined on server.");
   }
-  return new GoogleGenAI({
+  const ai = new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
@@ -41,9 +212,45 @@ function getGeminiClient() {
       },
     },
   });
+
+  const plain = ai.models.generateContent.bind(ai.models);
+  const streamed = ai.models.generateContentStream.bind(ai.models);
+
+  const run = async (params: any) => {
+    const sink = liveStream.getStore();
+    const wantsJson = params?.config?.responseMimeType === "application/json";
+    if (!sink || !wantsJson) return plain(params);
+    // Same request, read as it is written: each finished piece goes to the waiting screen at once.
+    const started = Date.now();
+    let first = 0;
+    const parts = new JsonParts((part) => {
+      if (!first) first = Date.now() - started;
+      sink.write({ t: "part", ...part });
+    });
+    let text = "";
+    for await (const chunk of await streamed(params)) {
+      const piece = chunk.text || "";
+      text += piece;
+      parts.push(piece);
+    }
+    console.log(`[tempo] primo pezzo ${(first / 1000).toFixed(1)}s, tutto ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    return { text };
+  };
+
+  (ai.models as any).generateContent = async (params: any) => {
+    const { thinkingConfig, ...rest } = params?.config || {};
+    const level = thinkingFor(String(params?.model || ""), thinkingConfig?.thinkingLevel);
+    try {
+      return await run({ ...params, config: { ...rest, thinkingConfig: { ...thinkingConfig, thinkingLevel: level } } });
+    } catch (err: any) {
+      // A model that does not know the setting must not break the lesson: ask again the old way.
+      if (/thinking|INVALID_ARGUMENT|400/i.test(String(err?.message || err))) return run({ ...params, config: rest });
+      throw err;
+    }
+  };
+  return ai;
 }
 
-// Clean raw Gemini output if wrapped in json code fence
 function cleanJsonOutput(text: string): string {
   let cleaned = text.trim();
   if (cleaned.startsWith("```json")) {
@@ -737,7 +944,7 @@ Rispondi SOLO in JSON:
 // API 2: Generate Grammar Exercises
 router.post("/generate-grammar", async (req, res) => {
   try {
-    const { topicName, level = "A1", targetLang = "en", nativeLang = "it", targetName = "Inglese", nativeName = "Italiano" } = req.body;
+    const { topicName, level = "A1", targetLang = "en", nativeLang = "it", targetName = "Inglese", nativeName = "Italiano", skipTheory = false } = req.body;
     if (!topicName) {
       return res.status(400).json({ error: "topicName is required" });
     }
@@ -774,7 +981,7 @@ Rispondi SOLO in JSON con questa struttura:
       "explanation": "..."
     }
   ]
-}`;
+}${skipTheory ? '\nLa spiegazione esiste già: lascia "theory" come stringa vuota e scrivi solo gli esercizi.' : ""}`;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.7-flash",
@@ -1081,6 +1288,7 @@ Rispondi SOLO in JSON:
       contents: prompt,
       config: {
         responseMimeType: "application/json",
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       },
     });
 
@@ -1249,6 +1457,7 @@ Rispondi SOLO in JSON con la struttura esatta:
       contents: prompt,
       config: {
         responseMimeType: "application/json",
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       },
     });
 
@@ -1301,6 +1510,7 @@ Rispondi SOLO in JSON:
       contents: prompt,
       config: {
         responseMimeType: "application/json",
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       },
     });
 

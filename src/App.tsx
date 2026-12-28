@@ -50,6 +50,8 @@ import { LevelTest } from './screens/LevelTest';
 import { Pronunciation } from './screens/Pronunciation';
 import { TranslatorScreen } from './screens/TranslatorScreen';
 import { PathwayScreen } from './screens/PathwayScreen';
+import { prepareAtStart } from './services/ahead';
+import { setWaitWords } from './ui/Waiting';
 import type { NavTab } from './components/Navigation';
 import { BottomNav } from './components/BottomNav';
 import { setupDailyReminderTimer } from './services/notifications';
@@ -234,6 +236,18 @@ export function App() {
       loadUITranslations();
     }
   }, [user.nativeLanguage, isAuthenticated, needsProfileSetup]);
+
+  // Waiting screens turn the learner's own words into a tiny review.
+  useEffect(() => {
+    setWaitWords(vocabItems, user.nativeLanguage || 'it');
+  }, [vocabItems, user.nativeLanguage]);
+
+  // A few seconds after the app opens, the next lesson of the path is written in the background.
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || needsProfileSetup) return;
+    const timer = setTimeout(() => prepareAtStart(user, vocabItems), 2500);
+    return () => clearTimeout(timer);
+  }, [isLoading, isAuthenticated, needsProfileSetup, user.userId, user.activeProfileId, user.livelloStudioAttivo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load shared content for the active profile
   useEffect(() => {

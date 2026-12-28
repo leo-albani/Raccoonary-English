@@ -163,6 +163,36 @@ export const Memorization: React.FC<MemorizationProps> = ({
     if (built.kind === 'listen_type' && built.speak) speak(built.speak, targetLang);
   };
 
+  // One request per batch of words: wrong answers written for each word, then saved on the word for good.
+  const trapsAsked = useRef(new Set<string>());
+  const ensureTraps = (items: VocabItem[]): Promise<void> => {
+    const need = items.filter((v) => !v.confusables?.length && !aiTraps.current[v.id] && !trapsAsked.current.has(v.id)).slice(0, 24);
+    if (!need.length) return Promise.resolve();
+    need.forEach((v) => trapsAsked.current.add(v.id));
+    return fetchConfusables(
+      need.map((v) => {
+        const view = viewOf(v, nativeLang);
+        return { id: v.id, term: view.foreign, translation: view.native };
+      }),
+      foreignName,
+      nativeName
+    )
+      .then((result) => {
+        Object.entries(result).forEach(([id, traps]) => {
+          aiTraps.current[id] = traps;
+          const latest = vocabRef.current.get(id);
+          if (latest && !latest.confusables?.length) onSaveItem({ ...latest, confusables: traps });
+        });
+      })
+      .catch(() => {
+        need.forEach((v) => trapsAsked.current.delete(v.id));
+      });
+  };
+  // Asked for as soon as the screen opens, so they are there before the first question.
+  useEffect(() => {
+    ensureTraps(dueItems(vocabItems, Date.now()));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const start = async () => {
     const cards = buildQueue({
       vocab: vocabItems,
@@ -184,28 +214,13 @@ export const Memorization: React.FC<MemorizationProps> = ({
     usedOptions.current = new Map();
     setPhase('preparing');
 
-    // One request for the whole session: wrong answers written for each word, then saved on the word.
+    // Wrong answers written for each word are asked for when the screen opens (see below), not here:
+    // the session starts at once and each card uses the ones that have arrived by the time it is shown.
     const needTraps = cards
       .filter((c) => c.source === 'vocab')
       .map((c) => vocabRef.current.get(c.itemId))
-      .filter((v): v is VocabItem => Boolean(v && !v.confusables?.length && !aiTraps.current[v.id]));
-    if (needTraps.length) {
-      const request = fetchConfusables(
-        needTraps.map((v) => {
-          const view = viewOf(v, nativeLang);
-          return { id: v.id, term: view.foreign, translation: view.native };
-        }),
-        foreignName,
-        nativeName
-      ).then((result) => {
-        Object.entries(result).forEach(([id, traps]) => {
-          aiTraps.current[id] = traps;
-          const latest = vocabRef.current.get(id);
-          if (latest && !latest.confusables?.length) onSaveItem({ ...latest, confusables: traps });
-        });
-      });
-      await Promise.race([request, sleep(2500)]);
-    }
+      .filter((v): v is VocabItem => Boolean(v));
+    await Promise.race([ensureTraps(needTraps), sleep(350)]);
     showCard(cards, 0);
   };
 

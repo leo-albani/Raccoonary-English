@@ -7,6 +7,9 @@ import { haptic } from '../../services/haptics';
 import { ExercisePlayer, fromLegacyExercise, PlayExercise, PlayOutcome } from '../../ui/ExercisePlayer';
 import { TailProgress } from '../../ui/TailRings';
 import { Confetti } from '../../ui/Confetti';
+import { Live, useLive } from '../../services/live';
+import { NextIsComing, WaitScreen } from '../../ui/Waiting';
+import { useGrowing } from '../../ui/useGrowing';
 
 /**
  * A full-screen test of a few questions with a pass mark: the checkpoint at the end of the path
@@ -16,7 +19,8 @@ import { Confetti } from '../../ui/Confetti';
 interface QuizRunnerProps {
   title: string;
   loadingText: string;
-  load: () => Promise<CheckpointQuestion[]>;
+  /** The questions, possibly still arriving: the test starts at the first one. */
+  open: () => Live<CheckpointQuestion[]>;
   /** Share of right answers needed, 0..1. */
   passShare?: number;
   lang: string;
@@ -31,7 +35,7 @@ interface QuizRunnerProps {
 export const QuizRunner: React.FC<QuizRunnerProps> = ({
   title,
   loadingText,
-  load,
+  open,
   passShare = 0.6,
   lang,
   errorTopic,
@@ -41,47 +45,34 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
   passed,
   failed,
 }) => {
-  const [loading, setLoading] = useState(true);
-  const [failedToLoad, setFailedToLoad] = useState(false);
-  const [questions, setQuestions] = useState<CheckpointQuestion[]>([]);
-  const [plays, setPlays] = useState<PlayExercise[]>([]);
+  const [live, setLive] = useState<Live<CheckpointQuestion[]> | null>(null);
+  useLive(live);
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<Record<number, PlayOutcome>>({});
   const [finished, setFinished] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    setFailedToLoad(false);
-    load()
-      .then((list) => {
-        if (!alive) return;
-        const ten = list.slice(0, 10);
-        setQuestions(ten);
-        setPlays(
-          ten.map((q, i) =>
-            fromLegacyExercise(
-              {
-                id: q.id || `q_${i}`,
-                tipo: q.tipo,
-                domanda: q.domanda,
-                opzioni: q.opzioni,
-                rispostaCorretta: q.rispostaCorretta,
-                spiegazione: q.spiegazione,
-              },
-              i
-            )
-          )
-        );
-        if (!ten.length) setFailedToLoad(true);
-      })
-      .catch(() => alive && setFailedToLoad(true))
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
+    setLive(open());
+    setIndex(0);
+    setOutcomes({});
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const grown = useGrowing<CheckpointQuestion>(
+    live?.value || [],
+    (q, i) => q.id || `q_${i}`,
+    (q, i) =>
+      fromLegacyExercise(
+        { id: q.id || `q_${i}`, tipo: q.tipo, domanda: q.domanda, opzioni: q.opzioni, rispostaCorretta: q.rispostaCorretta, spiegazione: q.spiegazione },
+        i
+      ),
+    attempt
+  );
+  const plays = grown.plays.slice(0, 10);
+  const questions = grown.raws.slice(0, 10);
+  const pending = Boolean(live && !live.done) && plays.length < 10;
+  const loading = !plays.length && !live?.done;
+  const failedToLoad = Boolean(live?.done && !plays.length);
 
   const right = plays.filter((_, i) => outcomes[i] && outcomes[i] !== 'wrong').length;
   const isPassed = plays.length > 0 && right / plays.length >= passShare;
@@ -105,15 +96,17 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
         ...(q.opzioni && q.opzioni.length >= 2 ? { opzioni: q.opzioni } : {}),
       });
     }
-    if (index + 1 < plays.length) {
-      setIndex(index + 1);
-      return;
-    }
+    setIndex(index + 1);
+  };
+
+  // Past the last question: the result, unless more questions are still being written.
+  useEffect(() => {
+    if (finished || pending || !plays.length || index < plays.length) return;
     playSound(isPassed ? 'levelAchieved' : 'sessionComplete');
     haptic.win();
     setFinished(true);
     onComplete(isPassed, right);
-  };
+  }, [index, pending, plays.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
@@ -145,7 +138,11 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
               </button>
             </div>
           </div>
-        ) : loading || failedToLoad || !plays[index] ? (
+        ) : loading ? (
+          <WaitScreen title={loadingText} pose="digging" onCancel={onClose} />
+        ) : !failedToLoad && !plays[index] ? (
+          <NextIsComing label="Sto scrivendo la prossima domanda…" />
+        ) : failedToLoad ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center pb-10">
             <Mascot pose={failedToLoad ? 'thinking' : 'digging'} size={130} />
             <p className="font-bold text-lg">{failedToLoad ? 'Non sono riuscito a preparare le domande.' : loadingText}</p>
@@ -169,9 +166,9 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
               >
                 <X className="w-6 h-6" />
               </button>
-              <TailProgress value={index / plays.length} className="flex-1" label="Avanzamento" />
+              <TailProgress value={index / (pending ? 10 : plays.length)} className="flex-1" label="Avanzamento" />
               <span className="shrink-0 text-sm font-bold tabular-nums text-muted">
-                {index + 1}/{plays.length}
+                {index + 1}/{pending ? 10 : plays.length}
               </span>
             </div>
             <ExercisePlayer
@@ -184,7 +181,7 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
               }}
               onOverride={() => setOutcomes((prev) => ({ ...prev, [index]: 'right' }))}
               onNext={next}
-              nextLabel={index + 1 < plays.length ? 'Continua' : 'Vedi il risultato'}
+              nextLabel={index + 1 < plays.length || pending ? 'Continua' : 'Vedi il risultato'}
             />
           </>
         )}
