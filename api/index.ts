@@ -394,9 +394,12 @@ router.post("/generate-vocab-distractors", async (req, res) => {
     }
 
     const ai = getGeminiClient();
-    const prompt = `Genera 3 opzioni sbagliate ma plausibili per la traduzione di "${term}" (risposta corretta: "${translation}").
-Le opzioni sbagliate devono appartenere alla stessa categoria semantica o parte del discorso della risposta corretta, abbastanza vicine da richiedere una reale conoscenza della parola per scartarle — mai parole a caso e palesemente fuori contesto.
-Esempio: per "table" (tavolo), buone alternative sono altri mobili come "sedia", "armadio", "scaffale" — non parole senza relazione come "mare" o "voce".
+    const prompt = `Genera 3 risposte SBAGLIATE per un quiz a scelta multipla sulla traduzione di "${term}" (risposta corretta: "${translation}").
+Devono essere trabocchetti veri, nella stessa lingua e forma della risposta corretta, scelti così:
+1. il significato di una parola che si scrive o suona quasi come "${term}";
+2. un falso amico (una parola che assomiglia a "${term}" o alla sua traduzione ma vuol dire altro);
+3. una parola dello stesso campo che gli studenti scambiano con questa.
+Stessa parte del discorso, lunghezza e registro simili alla risposta corretta. Nessuna deve essere un sinonimo o una traduzione accettabile di "${term}": se hai un dubbio, scartala.
 Rispondi SOLO in JSON: {"opzioniSbagliate": ["...", "...", "..."]}`;
 
     const response = await ai.models.generateContent({

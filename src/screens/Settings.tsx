@@ -6,6 +6,7 @@ import { auth, isUserAdmin } from '../services/firebase';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { INTEREST_OPTIONS, INTEREST_ICONS } from '../data/interests';
 import { isSoundEnabled, setSoundEnabled } from '../services/sound';
+import { getThemeChoice, setThemeChoice, ThemeChoice } from '../services/theme';
 import { getTranslation } from '../i18n/translations';
 import {
   getNotificationStatus,
@@ -67,6 +68,7 @@ export const Settings: React.FC<SettingsProps> = ({
   const [interessi, setInteressi] = useState<string[]>(user.interessi || []);
   const [isAccountSaved, setIsAccountSaved] = useState(false);
   const [soundActive, setSoundActive] = useState<boolean>(isSoundEnabled());
+  const [themeChoice, setThemeChoiceState] = useState<ThemeChoice>(getThemeChoice());
 
   const handleToggleSound = (enabled: boolean) => {
     setSoundActive(enabled);
@@ -493,6 +495,34 @@ export const Settings: React.FC<SettingsProps> = ({
               }`}
             />
           </button>
+        </div>
+
+        {/* Theme */}
+        <div className="border-t border-line/25 pt-4">
+          <div className="text-xs font-extrabold text-ink">Aspetto</div>
+          <p className="text-[11px] text-ink/70 font-medium mt-0.5">Chiaro, scuro, oppure come il telefono.</p>
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-ink/6 mt-2.5">
+            {([
+              { id: 'light', label: 'Chiaro' },
+              { id: 'dark', label: 'Scuro' },
+              { id: 'auto', label: 'Automatico' },
+            ] as const).map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={themeChoice === option.id}
+                onClick={() => {
+                  setThemeChoice(option.id);
+                  setThemeChoiceState(option.id);
+                }}
+                className={`h-10 rounded-xl text-sm font-bold cursor-pointer transition-colors ${
+                  themeChoice === option.id ? 'bg-surface shadow-card text-ink' : 'text-muted'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Logout Action */}

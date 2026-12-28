@@ -84,6 +84,11 @@ export function App() {
     } catch (e) {}
   }, []);
 
+  // Every screen opens from its top
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [currentTab, showLevelTest]);
+
   // Sync sub-screen changes into browser history
   useEffect(() => {
     try {
@@ -643,7 +648,7 @@ export function App() {
   const dueErrorCount = exerciseErrors.filter((i) => i.nextReviewAt <= Date.now()).length;
   const dueTotalCount = dueVocabCount + dueErrorCount;
   // Exercises take the whole screen; everywhere else the bottom bar stays within thumb reach.
-  const showNav = !showLevelTest && !immersive && currentTab !== 'pronunciation';
+  const showNav = !showLevelTest && !immersive && currentTab !== 'pronunciation' && currentTab !== 'pathway';
 
   return (
     <div className="min-h-screen bg-ground text-ink font-sans antialiased relative selection:bg-primary/30 selection:text-ink">
@@ -818,7 +823,6 @@ export function App() {
                 onAdminResetData={handleAdminResetData}
                 onAdminSimulateNewUser={handleAdminSimulateNewUser}
                 onLogout={handleLogout}
-                onRestartTutorial={handleRestartTutorial}
                 t={t}
               />
             )}
