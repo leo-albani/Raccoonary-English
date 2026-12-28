@@ -11,6 +11,7 @@ import {
   SuggestedWord,
 } from './gemini';
 import { Live, Loader, notes, stock } from './live';
+import './bankShared';
 import { bank, fingerprint } from './bank';
 import { Exercise } from '../types';
 

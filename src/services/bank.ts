@@ -1,5 +1,15 @@
-import { doc, getDoc, increment, setDoc } from 'firebase/firestore';
-import { auth, db, isUserAdmin } from './firebase';
+/** The shared copy lives elsewhere (see bankShared.ts): the bank itself only knows this much about it. */
+export interface SharedBank {
+  signedIn(): boolean;
+  isCurator(): boolean;
+  write(docId: string, data: Record<string, unknown>): void;
+  bump(docId: string, itemId: string, field: 'up' | 'down' | 'doubt', retire: boolean): void;
+  read(docId: string): Promise<Record<string, any> | null>;
+}
+let shared: SharedBank | null = null;
+export const connectSharedBank = (backend: SharedBank): void => {
+  shared = backend;
+};
 
 /**
  * The bank: every exercise, text and scenario the AI has written is kept, so the next session starts from what
@@ -88,8 +98,8 @@ const find = (id: string): BankItem | null => {
 
 // ---------------------------------------------------------------- shared copy
 
-const signedIn = () => Boolean(db && auth?.currentUser);
-const sharedRef = (key: string) => doc(db!, 'sharedContent', `bank~${key.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 90)}~${hash(key)}`);
+const signedIn = () => Boolean(shared?.signedIn());
+const sharedId = (key: string) => `bank~${key.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 90)}~${hash(key)}`;
 const clean = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
 function pushItems(key: string, items: BankItem[]): void {
@@ -98,13 +108,13 @@ function pushItems(key: string, items: BankItem[]): void {
   items.forEach((it) => {
     fields[it.id] = { d: clean(it.data), fp: it.fp, at: it.at };
   });
-  setDoc(sharedRef(key), { key, items: fields }, { merge: true }).catch(() => {});
+  shared!.write(sharedId(key), { key, items: fields });
 }
 
 function pushCount(id: string, field: 'up' | 'down' | 'doubt', retire: boolean): void {
   const key = index.get(id);
   if (!key || !signedIn()) return;
-  setDoc(sharedRef(key), { items: { [id]: { [field]: increment(1), ...(retire ? { retired: true } : {}) } } }, { merge: true }).catch(() => {});
+  shared!.bump(sharedId(key), id, field, retire);
 }
 
 /** Bring in what other sessions and other learners have added or voted since the last look. */
@@ -112,9 +122,9 @@ async function refresh(key: string, maxAgeMs = 10 * 60000): Promise<void> {
   if (!signedIn() || Date.now() - (refreshed.get(key) || 0) < maxAgeMs) return;
   refreshed.set(key, Date.now());
   try {
-    const snap = await getDoc(sharedRef(key));
-    if (!snap.exists()) return;
-    const remote = (snap.data().items || {}) as Record<string, any>;
+    const found = await shared!.read(sharedId(key));
+    if (!found) return;
+    const remote = (found.items || {}) as Record<string, any>;
     const all = load();
     const mine = all[key] || (all[key] = []);
     Object.entries(remote).forEach(([id, r]) => {
@@ -176,7 +186,8 @@ export const bank = {
         index.set(id, key);
         fresh.push(item);
       }
-      if (usable(item)) out.push(item as BankItem<T & { id: string }>);
+      // The same exercise written twice in one batch is returned once.
+      if (usable(item) && !out.includes(item as BankItem<T & { id: string }>)) out.push(item as BankItem<T & { id: string }>);
     });
     // Over the cap: the ones this learner knows best, and the oldest, make room.
     if (items.filter(usable).length > cap) {
@@ -242,7 +253,7 @@ export const bank = {
     if (vote === 'down') it.hidden = true;
     save();
     // The curator's thumbs-down removes it for everybody; anybody else's needs a second opinion.
-    const retire = vote === 'down' && (isUserAdmin(auth?.currentUser?.email) || (it.down >= 2 && it.down > it.up));
+    const retire = vote === 'down' && (Boolean(shared?.isCurator()) || (it.down >= 2 && it.down > it.up));
     pushCount(id, vote, retire);
   },
 };
