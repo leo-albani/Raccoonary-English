@@ -169,17 +169,25 @@ export interface PickOptions {
   usedCounts?: Map<string, number>;
 }
 
+export interface PickedDistractor {
+  /** The text on the button. */
+  text: string;
+  /** The wrong option as a word pair, so the feedback can say what it really means. */
+  foreign: string;
+  native: string;
+}
+
 /**
  * Choose the wrong answers for a multiple-choice question.
  * `side` is the language of the answer buttons.
  * Never returns something that would also be a correct answer.
  */
-export function pickDistractors(
+export function pickDistractorPairs(
   target: WordView,
   candidates: Candidate[],
   side: 'native' | 'foreign',
   options: PickOptions = {}
-): string[] {
+): PickedDistractor[] {
   const count = options.count ?? 3;
   const rng = options.rng ?? Math.random;
   const used = options.usedCounts;
@@ -187,7 +195,7 @@ export function pickDistractors(
   const correctNative = altKeys(target.native, target.nativeSynonyms);
   const correctForeign = altKeys(target.foreign, target.foreignSynonyms);
 
-  const scored: Array<{ text: string; key: string; score: number }> = [];
+  const scored: Array<PickedDistractor & { key: string; score: number }> = [];
   const seen = new Set<string>();
 
   for (const cand of candidates) {
@@ -204,11 +212,20 @@ export function pickDistractors(
     let score = confusability(target, cand, side);
     score -= 2.5 * (used?.get(key) || 0);
     score += (rng() - 0.5) * 2.4;
-    scored.push({ text, key, score });
+    scored.push({ text, key, score, foreign: cand.foreign.trim(), native: primaryGloss(cand.native) });
   }
 
   scored.sort((a, b) => b.score - a.score);
   const picked = scored.slice(0, count);
   if (used) picked.forEach((p) => used.set(p.key, (used.get(p.key) || 0) + 1));
-  return picked.map((p) => p.text);
+  return picked.map(({ text, foreign, native }) => ({ text, foreign, native }));
+}
+
+export function pickDistractors(
+  target: WordView,
+  candidates: Candidate[],
+  side: 'native' | 'foreign',
+  options: PickOptions = {}
+): string[] {
+  return pickDistractorPairs(target, candidates, side, options).map((p) => p.text);
 }

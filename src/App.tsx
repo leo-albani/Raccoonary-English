@@ -50,9 +50,8 @@ import { LevelTest } from './screens/LevelTest';
 import { Pronunciation } from './screens/Pronunciation';
 import { TranslatorScreen } from './screens/TranslatorScreen';
 import { PathwayScreen } from './screens/PathwayScreen';
-import { Navigation, NavTab } from './components/Navigation';
-import { GuidedTour } from './components/GuidedTour';
-import { AmbientForestBackground } from './components/AmbientForestBackground';
+import type { NavTab } from './components/Navigation';
+import { BottomNav } from './components/BottomNav';
 import { setupDailyReminderTimer } from './services/notifications';
 
 export function App() {
@@ -73,6 +72,7 @@ export function App() {
   const [isGeneratingUITranslations, setIsGeneratingUITranslations] = useState<boolean>(false);
   const [showGuidedTour, setShowGuidedTour] = useState<boolean>(false);
   const [showExitToast, setShowExitToast] = useState<boolean>(false);
+  const [immersive, setImmersive] = useState<boolean>(false);
   const lastBackPressRef = useRef<number>(0);
   const exitToastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -553,10 +553,10 @@ export function App() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#F2E8D5] flex items-center justify-center p-6 text-center text-[#3A2B22]">
+      <div className="min-h-dvh bg-ground flex items-center justify-center p-6 text-center text-ink">
         <div className="space-y-3">
-          <div className="w-12 h-12 border-4 border-[#6B7C4F] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="font-bold font-display text-sm">Entrando in tana...</p>
+          <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="font-bold text-sm">Apro la tana…</p>
         </div>
       </div>
     );
@@ -622,10 +622,9 @@ export function App() {
   // Mascot loading screen when generating dynamic UI translations for spoken language
   if (isGeneratingUITranslations && user.nativeLanguage && user.nativeLanguage !== 'it') {
     return (
-      <div className="min-h-screen bg-[#1A1512] flex flex-col items-center justify-center p-6 text-center text-[#F2E8D5] space-y-4 animate-fade-in relative">
-        <AmbientForestBackground />
+      <div className="min-h-screen bg-ground flex flex-col items-center justify-center p-6 text-center text-ink space-y-4 animate-fade-in relative">
         <Mascot pose="thinking" size={140} speechBubble={t('common.preparingAppInLanguage')} />
-        <p className="font-bold font-display text-sm text-[#6B7C4F]">Un attimo di pazienza per la tana...</p>
+        <p className="font-bold font-display text-sm text-moss-ink">Un attimo di pazienza per la tana...</p>
       </div>
     );
   }
@@ -633,10 +632,9 @@ export function App() {
   // Mascot loading screen when generating dynamic shared content for language pair
   if (isGeneratingContent && !sharedContent) {
     return (
-      <div className="min-h-screen bg-[#1A1512] flex flex-col items-center justify-center p-6 text-center text-[#F2E8D5] space-y-4 animate-fade-in relative">
-        <AmbientForestBackground />
+      <div className="min-h-screen bg-ground flex flex-col items-center justify-center p-6 text-center text-ink space-y-4 animate-fade-in relative">
         <Mascot pose="thinking" size={140} speechBubble="Sto preparando i contenuti per questa lingua, un attimo..." />
-        <p className="font-bold font-display text-sm text-[#6B7C4F]">Un attimo di pazienza per la tana...</p>
+        <p className="font-bold font-display text-sm text-moss-ink">Un attimo di pazienza per la tana...</p>
       </div>
     );
   }
@@ -644,29 +642,14 @@ export function App() {
   const dueVocabCount = vocabItems.filter((i) => i.nextReviewAt <= Date.now()).length;
   const dueErrorCount = exerciseErrors.filter((i) => i.nextReviewAt <= Date.now()).length;
   const dueTotalCount = dueVocabCount + dueErrorCount;
-  const isPrimaryScreen = !showLevelTest && (currentTab === 'home' || currentTab === 'translator' || currentTab === 'settings');
+  // Exercises take the whole screen; everywhere else the bottom bar stays within thumb reach.
+  const showNav = !showLevelTest && !immersive && currentTab !== 'pronunciation';
 
   return (
-    <div className="min-h-screen bg-[#1A1512] text-[#F2E8D5] font-sans antialiased relative selection:bg-[#E8802F]/30 selection:text-[#F2E8D5]">
-      {/* Subtle Ambient Forest Silhouettes */}
-      <AmbientForestBackground />
-
-      {/* Global Fixed Hamburger Trigger & Left-Edge Swipe Drawer (Only on Primary Screens: Tana, Traduttore, Impostazioni) */}
-      {isPrimaryScreen && (
-        <Navigation
-          currentTab={currentTab}
-          onSelectTab={(tab) => {
-            setSelectedGrammarTopicId(null);
-            setCurrentTab(tab);
-          }}
-          dueCount={dueTotalCount}
-          user={user}
-          t={t}
-        />
-      )}
+    <div className="min-h-screen bg-ground text-ink font-sans antialiased relative selection:bg-primary/30 selection:text-ink">
 
       {/* Active Tab Screen */}
-      <main className="min-h-screen relative z-10 pb-8">
+      <main className="min-h-dvh relative">
         {showLevelTest ? (
           <LevelTest
             userProfile={user}
@@ -737,6 +720,8 @@ export function App() {
                 onDeleteExerciseError={handleDeleteExerciseError}
                 onSessionComplete={handleSessionComplete}
                 onBackToHome={() => setCurrentTab('home')}
+                onImmersiveChange={setImmersive}
+                userProfile={user}
                 t={t}
               />
             )}
@@ -762,6 +747,7 @@ export function App() {
                 vocabItems={vocabItems}
                 onSessionComplete={handleSessionComplete}
                 onBack={() => setCurrentTab('home')}
+                onSaveVocabItem={handleSaveItem}
                 t={t}
               />
             )}
@@ -840,20 +826,21 @@ export function App() {
         )}
       </main>
 
-      {/* Guided Tour with Rocky */}
-      {currentTab === 'home' && !showLevelTest && (
-        <GuidedTour
-          isOpen={showGuidedTour}
-          onComplete={handleCompleteTour}
-          onSkip={handleCompleteTour}
+      {showNav && (
+        <BottomNav
+          currentTab={currentTab}
+          onSelectTab={(tab) => {
+            setSelectedGrammarTopicId(null);
+            setCurrentTab(tab);
+          }}
+          dueCount={dueTotalCount}
         />
       )}
 
       {/* Double-Back Exit Toast */}
       {showExitToast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#2B2622]/95 border-2 border-[#E8802F] text-[#F2E8D5] px-4 sm:px-5 py-2.5 rounded-full shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs sm:text-sm font-extrabold font-display animate-in fade-in slide-in-from-bottom-3 duration-200 pointer-events-none">
-          <span className="text-base">🚪</span>
-          <span>Premi di nuovo per uscire</span>
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-ink text-ground px-4 py-2.5 rounded-full shadow-float text-sm font-bold animate-fade-in pointer-events-none">
+          Premi di nuovo per uscire
         </div>
       )}
     </div>

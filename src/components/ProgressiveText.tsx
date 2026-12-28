@@ -84,7 +84,7 @@ export const ProgressiveText: React.FC<ProgressiveTextProps> = ({
     >
       {displayedText}
       {!isComplete && (
-        <span className="inline-block w-1.5 h-3 ml-1 bg-[#E8802F] rounded-xs animate-pulse align-middle" />
+        <span className="inline-block w-1.5 h-3 ml-1 bg-primary rounded-xs animate-pulse align-middle" />
       )}
     </span>
   );

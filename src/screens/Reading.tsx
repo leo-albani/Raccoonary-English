@@ -89,17 +89,17 @@ export const Reading: React.FC<ReadingProps> = ({
             <Mascot pose="reading" size={90} speechBubble="Cosa ti va di leggere oggi?" />
             <div>
               <span className="badge-muschio mb-2 inline-flex">📖 Comprensione del testo</span>
-              <h1 className="text-2xl sm:text-3xl font-bold font-display text-[#F2E8D5]">
+              <h1 className="text-2xl sm:text-3xl font-bold font-display text-ink">
                 Cosa vuoi leggere oggi?
               </h1>
-              <p className="text-xs sm:text-sm text-[#F2E8D5]/80 font-medium mt-1">
+              <p className="text-xs sm:text-sm text-ink/80 font-medium mt-1">
                 Personalizza il livello CEFR e il genere per generare una lettura su misura per te.
               </p>
             </div>
           </div>
 
           {errorMessage && (
-            <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/50 text-amber-200 text-xs font-bold flex items-center gap-2">
+            <div className="p-4 rounded-2xl bg-reward-soft/40 border border-reward/50 text-reward-ink text-xs font-bold flex items-center gap-2">
               <span>⚠️</span>
               <span>{errorMessage}</span>
             </div>
@@ -110,12 +110,12 @@ export const Reading: React.FC<ReadingProps> = ({
             {/* Level Selector */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-[#F2E8D5] font-display uppercase tracking-wider flex items-center gap-1.5">
+                <label className="text-xs font-bold text-ink font-display uppercase tracking-wider flex items-center gap-1.5">
                   <span>🎯</span>
                   <span>Livello di lettura</span>
                 </label>
-                <span className="text-[11px] text-[#F2E8D5]/70 font-semibold">
-                  Tuo livello attivo: <span className="font-black text-[#859966]">{activeStudyLevel}</span>
+                <span className="text-[11px] text-ink/70 font-semibold">
+                  Tuo livello attivo: <span className="font-black text-moss-ink">{activeStudyLevel}</span>
                 </span>
               </div>
 
@@ -132,8 +132,8 @@ export const Reading: React.FC<ReadingProps> = ({
                       onClick={() => setSelectedLevel(lvl)}
                       className={`p-3 rounded-2xl border-2 font-display text-sm font-bold transition-all cursor-pointer flex flex-col items-center justify-center gap-1 relative ${
                         isSelected
-                          ? 'border-[#E8802F] bg-[#E8802F] text-[#1A1512] shadow-md'
-                          : 'border-[#6B7C4F]/30 bg-[#1A1512] hover:border-[#6B7C4F] text-[#F2E8D5]'
+                          ? 'border-primary bg-primary text-on-primary shadow-md'
+                          : 'border-line/30 bg-ground hover:border-line text-ink'
                       }`}
                     >
                       <span className="text-base font-extrabold">{lvl}</span>
@@ -141,7 +141,7 @@ export const Reading: React.FC<ReadingProps> = ({
                         {isUserActive && (
                           <span
                             className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold uppercase ${
-                              isSelected ? 'bg-[#1A1512]/30 text-[#1A1512]' : 'bg-[#6B7C4F]/25 text-[#9BB07A]'
+                              isSelected ? 'bg-ground/30 text-on-primary' : 'bg-moss/25 text-moss-ink'
                             }`}
                           >
                             Tuo
@@ -150,7 +150,7 @@ export const Reading: React.FC<ReadingProps> = ({
                         {isNext && (
                           <span
                             className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold uppercase ${
-                              isSelected ? 'bg-[#1A1512]/30 text-[#1A1512]' : 'bg-[#E8802F]/20 text-[#E8802F]'
+                              isSelected ? 'bg-ground/30 text-on-primary' : 'bg-primary/20 text-primary'
                             }`}
                           >
                             i+1
@@ -164,13 +164,13 @@ export const Reading: React.FC<ReadingProps> = ({
             </div>
 
             {/* Genre Selector */}
-            <div className="space-y-2.5 pt-4 border-t border-[#6B7C4F]/20">
+            <div className="space-y-2.5 pt-4 border-t border-line/20">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-[#F2E8D5] font-display uppercase tracking-wider flex items-center gap-1.5">
+                <label className="text-xs font-bold text-ink font-display uppercase tracking-wider flex items-center gap-1.5">
                   <span>🎨</span>
                   <span>Genere & Argomento</span>
                 </label>
-                <span className="text-[11px] text-[#F2E8D5]/70 font-medium">
+                <span className="text-[11px] text-ink/70 font-medium">
                   Seleziona un tema
                 </span>
               </div>
@@ -181,21 +181,21 @@ export const Reading: React.FC<ReadingProps> = ({
                 onClick={() => setSelectedGenre('Sorprendimi')}
                 className={`w-full p-4 rounded-2xl border-2 font-display text-sm font-bold transition-all cursor-pointer flex items-center justify-between text-left ${
                   selectedGenre === 'Sorprendimi'
-                    ? 'border-[#E8802F] bg-[#E8802F] text-[#1A1512] shadow-md'
-                    : 'border-[#E8802F]/40 bg-[#1A1512] hover:border-[#E8802F] text-[#F2E8D5]'
+                    ? 'border-primary bg-primary text-on-primary shadow-md'
+                    : 'border-primary/40 bg-ground hover:border-primary text-ink'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <span className="text-2xl">🎲</span>
                   <div>
                     <div className="font-extrabold text-sm sm:text-base">Sorprendimi!</div>
-                    <div className={`text-xs font-medium ${selectedGenre === 'Sorprendimi' ? 'text-[#1A1512]/80' : 'text-[#F2E8D5]/70'}`}>
+                    <div className={`text-xs font-medium ${selectedGenre === 'Sorprendimi' ? 'text-on-primary/80' : 'text-ink/70'}`}>
                       Rocky sceglierà una storia varia, curiosa e intrigante per te
                     </div>
                   </div>
                 </div>
                 {selectedGenre === 'Sorprendimi' && (
-                  <span className="text-[#1A1512] font-black text-base">✓</span>
+                  <span className="text-on-primary font-black text-base">✓</span>
                 )}
               </button>
 
@@ -212,8 +212,8 @@ export const Reading: React.FC<ReadingProps> = ({
                       onClick={() => setSelectedGenre(genre)}
                       className={`p-3.5 rounded-2xl border-2 font-display text-xs font-bold transition-all cursor-pointer flex flex-col justify-between items-start gap-1.5 text-left relative min-h-[70px] ${
                         isSelected
-                          ? 'border-[#E8802F] bg-[#E8802F] text-[#1A1512] shadow-md'
-                          : 'border-[#6B7C4F]/30 bg-[#1A1512] hover:border-[#6B7C4F] text-[#F2E8D5]'
+                          ? 'border-primary bg-primary text-on-primary shadow-md'
+                          : 'border-line/30 bg-ground hover:border-line text-ink'
                       }`}
                     >
                       <div className="flex items-center justify-between w-full">
@@ -222,8 +222,8 @@ export const Reading: React.FC<ReadingProps> = ({
                           <span
                             className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full tracking-wider ${
                               isSelected
-                                ? 'bg-[#1A1512]/30 text-[#1A1512]'
-                                : 'bg-[#6B7C4F]/25 text-[#9BB07A] border border-[#6B7C4F]/30'
+                                ? 'bg-ground/30 text-on-primary'
+                                : 'bg-moss/25 text-moss-ink border border-line/30'
                             }`}
                           >
                             Consigliato
@@ -261,14 +261,14 @@ export const Reading: React.FC<ReadingProps> = ({
             speechBubble={`Sto scrivendo un brano di livello ${selectedLevel} sul tema "${selectedGenre}"...`}
           />
           <div className="space-y-1">
-            <h3 className="text-xl font-bold font-display text-[#F2E8D5]">
+            <h3 className="text-xl font-bold font-display text-ink">
               Rocky sta scrivendo per te...
             </h3>
-            <p className="text-xs text-[#859966] font-medium">
+            <p className="text-xs text-moss-ink font-medium">
               Stile esami Cambridge • Livello {selectedLevel} • Argomento {selectedGenre}
             </p>
           </div>
-          <div className="w-8 h-8 border-3 border-[#E8802F] border-t-transparent rounded-full animate-spin mx-auto" />
+          <div className="w-8 h-8 border-3 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
         </div>
       )}
 

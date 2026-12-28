@@ -1,6 +1,6 @@
 import { ExerciseError, VocabItem } from '../types';
 import { acceptedAnswers } from './checkAnswer';
-import { collectCandidates, pickDistractors, viewOf, WordView } from './distractors';
+import { collectCandidates, pickDistractorPairs, viewOf, WordView } from './distractors';
 import { normalizeLoose, primaryGloss, shuffle, splitAlternatives } from './text';
 
 /**
@@ -43,6 +43,8 @@ export interface Exercise {
   context?: string;
   sentence?: { before: string; after: string; translation: string };
   options?: string[];
+  /** For each wrong option, what it really means (or which word it really translates). */
+  optionNotes?: Record<string, string>;
   /** What is shown as the right answer. */
   answer: string;
   accepted: string[];
@@ -274,8 +276,14 @@ const VERB_FORM_LABEL: Record<VerbFormType, string> = {
 export function buildVocabExercise(card: Card, item: VocabItem, ctx: BuildContext): Exercise {
   const view = viewOf(item, ctx.nativeLang);
   const candidates = collectCandidates(view, { ai: item.confusables, tana: ctx.tana, useBank: ctx.useBank });
-  const pick = (side: 'native' | 'foreign') =>
-    pickDistractors(view, candidates, side, { rng: ctx.rng, usedCounts: ctx.usedCounts });
+  const notes: Record<string, string> = {};
+  const pick = (side: 'native' | 'foreign', strip = false) =>
+    pickDistractorPairs(view, candidates, side, { rng: ctx.rng, usedCounts: ctx.usedCounts }).map((p) => {
+      const text = strip ? stripTo(p.text) : p.text;
+      // "sensibile" is what "sensitive" means; "sensitive" means "sensibile".
+      notes[text] = side === 'native' ? `“${p.native}” è il significato di “${p.foreign}”` : `“${p.foreign}” significa “${p.native}”`;
+      return text;
+    });
 
   let kind = card.kind;
   const cloze = findCloze(view.foreign, view.exampleForeign, verbExtraForms(item));
@@ -302,7 +310,7 @@ export function buildVocabExercise(card: Card, item: VocabItem, ctx: BuildContex
   if ((kind === 'cloze_choice' || kind === 'cloze_type') && !cloze) kind = kind === 'cloze_choice' ? 'choose_word' : 'type_word';
 
   if (kind === 'cloze_choice' && cloze) {
-    const wrong = pick('foreign').map(stripTo);
+    const wrong = pick('foreign', true);
     if (wrong.length >= 2) {
       const answer = stripTo(view.foreign);
       return {
@@ -312,6 +320,7 @@ export function buildVocabExercise(card: Card, item: VocabItem, ctx: BuildContex
         promptIsForeign: true,
         sentence: { before: cloze.before, after: cloze.after, translation: view.exampleNative },
         options: shuffle([answer, ...wrong], ctx.rng),
+        optionNotes: notes,
         answer,
         accepted: [answer],
         openEnded: false,
@@ -331,6 +340,7 @@ export function buildVocabExercise(card: Card, item: VocabItem, ctx: BuildContex
         prompt: view.foreign,
         promptIsForeign: true,
         options: shuffle([answer, ...wrong], ctx.rng),
+        optionNotes: notes,
         answer,
         accepted: [answer],
         speak: view.foreign,
@@ -350,6 +360,7 @@ export function buildVocabExercise(card: Card, item: VocabItem, ctx: BuildContex
         prompt: view.native,
         promptIsForeign: false,
         options: shuffle([view.foreign.trim(), ...wrong], ctx.rng),
+        optionNotes: notes,
         answer: view.foreign.trim(),
         accepted: [view.foreign.trim()],
         openEnded: false,

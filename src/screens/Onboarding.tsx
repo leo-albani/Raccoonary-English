@@ -67,7 +67,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete, skipSlides =
   const activeSlide = slides[currentSlide];
 
   return (
-    <div className="min-h-screen bg-[#1A1512] text-[#F2E8D5] flex flex-col justify-between p-6 sm:p-8 max-w-xl mx-auto relative select-none overflow-hidden">
+    <div className="min-h-screen bg-ground text-ink flex flex-col justify-between p-6 sm:p-8 max-w-xl mx-auto relative select-none overflow-hidden">
       <AmbientForestBackground />
 
       {/* Top Header */}
@@ -78,7 +78,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete, skipSlides =
               <div
                 key={idx}
                 className={`h-3 rounded-full transition-all duration-300 ${
-                  idx === currentSlide ? 'w-10 bg-[#E8802F]' : 'w-3 bg-[#6B7C4F]/35'
+                  idx === currentSlide ? 'w-10 bg-primary' : 'w-3 bg-moss/35'
                 }`}
               />
             ))}
@@ -86,7 +86,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete, skipSlides =
           <button
             type="button"
             onClick={handleSkip}
-            className="text-xs sm:text-sm font-bold text-[#859966] hover:text-[#E8802F] font-display transition-colors cursor-pointer"
+            className="text-xs sm:text-sm font-bold text-moss-ink hover:text-primary font-display transition-colors cursor-pointer"
           >
             Salta →
           </button>
@@ -105,11 +105,11 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete, skipSlides =
           </div>
 
           <div className="space-y-3 px-2">
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#F2E8D5] leading-tight">
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-ink leading-tight">
               {activeSlide.title}
             </h2>
 
-            <p className="text-sm sm:text-base text-[#F2E8D5]/80 leading-relaxed max-w-md mx-auto font-medium">
+            <p className="text-sm sm:text-base text-ink/80 leading-relaxed max-w-md mx-auto font-medium">
               {activeSlide.subtitle}
             </p>
           </div>
@@ -121,10 +121,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete, skipSlides =
           </div>
 
           <div className="space-y-2 px-2">
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#F2E8D5] leading-tight">
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-ink leading-tight">
               Scegli il tuo punto di partenza
             </h2>
-            <p className="text-xs sm:text-sm text-[#F2E8D5]/80 max-w-md mx-auto font-medium">
+            <p className="text-xs sm:text-sm text-ink/80 max-w-md mx-auto font-medium">
               Scopri subito il tuo livello esatto con un test adattivo oppure entra direttamente in tana.
             </p>
           </div>

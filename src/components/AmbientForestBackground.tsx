@@ -12,7 +12,7 @@ export const AmbientForestBackground: React.FC<AmbientForestBackgroundProps> = (
     >
       {/* Top-Right Forest Canopy Silhouettes */}
       <svg
-        className="absolute -top-10 -right-10 w-72 sm:w-96 h-72 sm:h-96 text-[#6B7C4F] opacity-[0.07] transition-opacity duration-700"
+        className="absolute -top-10 -right-10 w-72 sm:w-96 h-72 sm:h-96 text-moss-ink opacity-[0.07] transition-opacity duration-700"
         viewBox="0 0 200 200"
         fill="currentColor"
       >
@@ -25,7 +25,7 @@ export const AmbientForestBackground: React.FC<AmbientForestBackgroundProps> = (
 
       {/* Bottom-Left Burrow Silhouettes & Raccoon Paw Prints */}
       <svg
-        className="absolute -bottom-8 -left-8 w-64 sm:w-80 h-64 sm:h-80 text-[#C99A3D] opacity-[0.06]"
+        className="absolute -bottom-8 -left-8 w-64 sm:w-80 h-64 sm:h-80 text-reward-ink opacity-[0.06]"
         viewBox="0 0 200 200"
         fill="currentColor"
       >
@@ -55,8 +55,8 @@ export const AmbientForestBackground: React.FC<AmbientForestBackgroundProps> = (
       </svg>
 
       {/* Subtle Warm Radial Glow from Cozy Den */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[500px] bg-[#E8802F]/[0.025] rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-[500px] h-[400px] bg-[#6B7C4F]/[0.03] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[500px] bg-primary/[0.025] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-10 right-10 w-[500px] h-[400px] bg-moss/[0.03] rounded-full blur-3xl pointer-events-none" />
     </div>
   );
 };

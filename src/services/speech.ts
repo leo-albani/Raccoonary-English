@@ -88,7 +88,7 @@ export function speak(text: string, lang: string, options: SpeakOptions = {}): v
   }
   try {
     s.cancel();
-    const utterance = new SpeechSynthesisUtterance(text.replace(/^to\s+/i, 'to '));
+    const utterance = new SpeechSynthesisUtterance(text);
     const voice = bestVoice(lang);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || localeFor(lang);

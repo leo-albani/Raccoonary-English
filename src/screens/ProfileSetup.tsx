@@ -157,7 +157,7 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
   const currentConfig = stepConfigs[currentStep];
 
   return (
-    <div className="min-h-screen bg-[#1A1512] text-[#F2E8D5] flex flex-col justify-between p-4 sm:p-6 select-none max-w-xl mx-auto relative overflow-hidden">
+    <div className="min-h-screen bg-ground text-ink flex flex-col justify-between p-4 sm:p-6 select-none max-w-xl mx-auto relative overflow-hidden">
       <AmbientForestBackground />
 
       {/* Top Header: Step Counter & Progress Bar */}
@@ -167,23 +167,23 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
             <button
               type="button"
               onClick={handlePrevStep}
-              className="text-xs sm:text-sm font-bold text-[#859966] hover:text-[#E8802F] font-display flex items-center gap-1 cursor-pointer transition-colors"
+              className="text-xs sm:text-sm font-bold text-moss-ink hover:text-primary font-display flex items-center gap-1 cursor-pointer transition-colors"
             >
               ← Indietro
             </button>
           ) : (
-            <span className="text-xs font-bold text-[#859966] font-display">
+            <span className="text-xs font-bold text-moss-ink font-display">
               Benvenuto in Raccoonary 🦝
             </span>
           )}
 
-          <span className="text-xs font-extrabold text-[#F2E8D5]/70 font-display">
+          <span className="text-xs font-extrabold text-ink/70 font-display">
             Passo {currentStep + 1} di {totalSteps}
           </span>
         </div>
 
         {/* Thick Progress Track */}
-        <div className="progress-track h-3 bg-[#2B2622] border border-[#6B7C4F]/30">
+        <div className="progress-track h-3 bg-surface border border-line/30">
           <div
             className="progress-fill progress-fill-zucca"
             style={{ width: `${((currentStep + 1) / totalSteps) * 100}%` }}
@@ -204,16 +204,16 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
 
         {/* Question Titles */}
         <div className="space-y-1.5 px-2">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F2E8D5] font-display">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-ink font-display">
             {currentConfig.title}
           </h1>
-          <p className="text-xs sm:text-sm text-[#F2E8D5]/75 font-medium max-w-md mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-ink/75 font-medium max-w-md mx-auto leading-relaxed">
             {currentConfig.subtitle}
           </p>
         </div>
 
         {errorMessage && (
-          <div className="w-full p-3.5 rounded-2xl bg-red-950/40 border border-red-800/60 text-xs text-red-200 font-medium text-left">
+          <div className="w-full p-3.5 rounded-2xl bg-bad-soft/40 border border-bad/60 text-xs text-bad-ink font-medium text-left">
             ⚠️ {errorMessage}
           </div>
         )}
@@ -222,9 +222,9 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
         <div className="w-full">
           {/* STEP 0: First Name & Last Name */}
           {currentStep === 0 && (
-            <div className="bento-card p-6 sm:p-7 space-y-4 text-left border-2 border-[#6B7C4F]/30 bg-[#2B2622] text-[#F2E8D5]">
+            <div className="bento-card p-6 sm:p-7 space-y-4 text-left border-2 border-line/30 bg-surface text-ink">
               <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-[#F2E8D5] font-display uppercase tracking-wider">
+                <label className="text-xs font-extrabold text-ink font-display uppercase tracking-wider">
                   Nome *
                 </label>
                 <input
@@ -234,12 +234,12 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
                   placeholder="Es. Leonardo"
                   autoFocus
                   onKeyDown={(e) => e.key === 'Enter' && isStepValid() && handleNextStep()}
-                  className="w-full p-4 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/30 focus:border-[#E8802F] focus:outline-none font-bold text-base text-[#F2E8D5] transition-all placeholder-[#F2E8D5]/30"
+                  className="w-full p-4 rounded-2xl bg-ground border-2 border-line/30 focus:border-primary focus:outline-none font-bold text-base text-ink transition-all placeholder-ink/30"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-[#F2E8D5] font-display uppercase tracking-wider">
+                <label className="text-xs font-extrabold text-ink font-display uppercase tracking-wider">
                   Cognome *
                 </label>
                 <input
@@ -248,7 +248,7 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
                   onChange={(e) => setLastName(e.target.value)}
                   placeholder="Es. Rossi"
                   onKeyDown={(e) => e.key === 'Enter' && isStepValid() && handleNextStep()}
-                  className="w-full p-4 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/30 focus:border-[#E8802F] focus:outline-none font-bold text-base text-[#F2E8D5] transition-all placeholder-[#F2E8D5]/30"
+                  className="w-full p-4 rounded-2xl bg-ground border-2 border-line/30 focus:border-primary focus:outline-none font-bold text-base text-ink transition-all placeholder-ink/30"
                 />
               </div>
             </div>
@@ -256,13 +256,13 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
 
           {/* STEP 1: Username */}
           {currentStep === 1 && (
-            <div className="bento-card p-6 sm:p-7 space-y-4 text-left border-2 border-[#6B7C4F]/30 bg-[#2B2622] text-[#F2E8D5]">
+            <div className="bento-card p-6 sm:p-7 space-y-4 text-left border-2 border-line/30 bg-surface text-ink">
               <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-[#F2E8D5] font-display uppercase tracking-wider">
+                <label className="text-xs font-extrabold text-ink font-display uppercase tracking-wider">
                   Nome utente (@username) *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base font-bold text-[#E8802F]">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base font-bold text-primary">
                     @
                   </span>
                   <input
@@ -272,10 +272,10 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
                     placeholder="leoraccoon"
                     autoFocus
                     onKeyDown={(e) => e.key === 'Enter' && isStepValid() && handleNextStep()}
-                    className="w-full p-4 pl-9 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/30 focus:border-[#E8802F] focus:outline-none font-bold text-base text-[#F2E8D5] transition-all placeholder-[#F2E8D5]/30"
+                    className="w-full p-4 pl-9 rounded-2xl bg-ground border-2 border-line/30 focus:border-primary focus:outline-none font-bold text-base text-ink transition-all placeholder-ink/30"
                   />
                 </div>
-                <p className="text-[11px] text-[#F2E8D5]/60 font-medium">
+                <p className="text-[11px] text-ink/60 font-medium">
                   Lettere minuscole, numeri e trattini.
                 </p>
               </div>
@@ -298,15 +298,15 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
                     onClick={() => setGender(item.id)}
                     className={`bento-card p-5 text-center flex flex-col items-center justify-center gap-2 border-2 transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-[#E8802F] bg-[#352D26] ring-4 ring-[#E8802F]/25 shadow-md scale-102'
-                        : 'border-[#6B7C4F]/30 hover:border-[#6B7C4F]/70 bg-[#2B2622] text-[#F2E8D5]'
+                        ? 'border-primary bg-surface ring-4 ring-primary/25 shadow-md scale-102'
+                        : 'border-line/30 hover:border-line/70 bg-surface text-ink'
                     }`}
                   >
                     <span className="text-3xl">{item.icon}</span>
-                    <span className="font-extrabold font-display text-sm text-[#F2E8D5]">
+                    <span className="font-extrabold font-display text-sm text-ink">
                       {item.label}
                     </span>
-                    <span className="text-[11px] text-[#F2E8D5]/65 font-medium">
+                    <span className="text-[11px] text-ink/65 font-medium">
                       {item.sub}
                     </span>
                   </button>
@@ -317,7 +317,7 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
 
           {/* STEP 3: Interests */}
           {currentStep === 3 && (
-            <div className="bento-card p-5 sm:p-6 space-y-3 text-left border-2 border-[#6B7C4F]/30 bg-[#2B2622] max-h-72 overflow-y-auto">
+            <div className="bento-card p-5 sm:p-6 space-y-3 text-left border-2 border-line/30 bg-surface max-h-72 overflow-y-auto">
               <div className="flex flex-wrap gap-2.5">
                 {INTEREST_OPTIONS.map((interest) => {
                   const isSelected = interessi.includes(interest);
@@ -328,8 +328,8 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
                       onClick={() => toggleInterest(interest)}
                       className={`py-2.5 px-4 rounded-2xl border-2 font-display text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
                         isSelected
-                          ? 'border-[#E8802F] bg-[#E8802F] text-[#1A1512] shadow-sm scale-102 font-black'
-                          : 'border-[#6B7C4F]/30 bg-[#1A1512] hover:border-[#6B7C4F] text-[#F2E8D5]'
+                          ? 'border-primary bg-primary text-on-primary shadow-sm scale-102 font-black'
+                          : 'border-line/30 bg-ground hover:border-line text-ink'
                       }`}
                     >
                       <span className="text-base">{INTEREST_ICONS[interest] || '✨'}</span>
@@ -344,13 +344,13 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
 
           {/* STEP 4: Native Language */}
           {currentStep === 4 && (
-            <div className="bento-card p-5 sm:p-6 space-y-3 text-left border-2 border-[#6B7C4F]/30 bg-[#2B2622]">
+            <div className="bento-card p-5 sm:p-6 space-y-3 text-left border-2 border-line/30 bg-surface">
               <input
                 type="text"
                 value={nativeSearch}
                 onChange={(e) => setNativeSearch(e.target.value)}
                 placeholder="🔍 Cerca lingua madre..."
-                className="w-full p-3.5 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/30 focus:border-[#E8802F] focus:outline-none text-xs sm:text-sm font-bold text-[#F2E8D5] placeholder-[#F2E8D5]/35"
+                className="w-full p-3.5 rounded-2xl bg-ground border-2 border-line/30 focus:border-primary focus:outline-none text-xs sm:text-sm font-bold text-ink placeholder-ink/35"
               />
 
               <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
@@ -363,8 +363,8 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
                       onClick={() => setNativeLanguage(lang.code)}
                       className={`w-full p-3 rounded-2xl text-left text-xs sm:text-sm font-bold font-display flex items-center justify-between border-2 transition-all cursor-pointer ${
                         isSelected
-                          ? 'border-[#E8802F] bg-[#E8802F] text-[#1A1512] shadow-sm'
-                          : 'border-transparent bg-[#1A1512] hover:bg-[#342D28] text-[#F2E8D5]'
+                          ? 'border-primary bg-primary text-on-primary shadow-sm'
+                          : 'border-transparent bg-ground hover:bg-surface text-ink'
                       }`}
                     >
                       <span className="flex items-center gap-2.5">
@@ -395,29 +395,29 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
                       onClick={() => setTargetLanguage(lang.code)}
                       className={`bento-card p-4 sm:p-5 border-2 flex items-center gap-3.5 transition-all text-left ${
                         isDisabled
-                          ? 'opacity-40 border-[#3A2B22]/30 bg-[#1A1512] cursor-not-allowed'
+                          ? 'opacity-40 border-edge/30 bg-ground cursor-not-allowed'
                           : isSelected
-                          ? 'border-[#E8802F] bg-[#352D26] ring-4 ring-[#E8802F]/25 shadow-md scale-102 cursor-pointer'
-                          : 'border-[#6B7C4F]/30 bg-[#2B2622] hover:border-[#6B7C4F] text-[#F2E8D5] cursor-pointer'
+                          ? 'border-primary bg-surface ring-4 ring-primary/25 shadow-md scale-102 cursor-pointer'
+                          : 'border-line/30 bg-surface hover:border-line text-ink cursor-pointer'
                       }`}
                     >
                       <span className="text-3xl">{lang.flag}</span>
                       <div className="flex-1 min-w-0">
-                        <p className="font-bold font-display text-sm sm:text-base text-[#F2E8D5] truncate">
+                        <p className="font-bold font-display text-sm sm:text-base text-ink truncate">
                           {lang.name}
                         </p>
-                        <p className="text-[11px] text-[#F2E8D5]/60 font-medium">
+                        <p className="text-[11px] text-ink/60 font-medium">
                           {lang.code.toUpperCase()} • Tana e sentiero dedicati
                         </p>
                       </div>
-                      {isSelected && <span className="text-[#E8802F] font-black text-lg">✓</span>}
+                      {isSelected && <span className="text-primary font-black text-lg">✓</span>}
                     </button>
                   );
                 })}
               </div>
 
               {hasLegacyData && (
-                <div className="p-3.5 rounded-2xl bg-[#C99A3D]/20 border border-[#C99A3D]/40 text-xs text-[#F2E8D5] font-bold flex items-center gap-2">
+                <div className="p-3.5 rounded-2xl bg-reward/20 border border-reward/40 text-xs text-ink font-bold flex items-center gap-2">
                   <span>🦝</span>
                   <span>I tuoi progressi salvati per la lingua selezionata verranno recuperati automaticamente.</span>
                 </div>
@@ -437,7 +437,7 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
         >
           {isSubmitting ? (
             <div className="flex items-center gap-2">
-              <div className="w-5 h-5 border-2 border-[#1A1512] border-t-transparent rounded-full animate-spin" />
+              <div className="w-5 h-5 border-2 border-edge border-t-transparent rounded-full animate-spin" />
               <span>Creazione tana in corso...</span>
             </div>
           ) : currentStep === totalSteps - 1 ? (

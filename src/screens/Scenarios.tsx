@@ -259,15 +259,15 @@ export const Scenarios: React.FC<ScenariosProps> = ({
               setCurrentStage('select');
             }
           }}
-          className="btn-secondary !py-2 !px-3.5 flex items-center gap-2 text-xs font-bold text-[#E5D7C7] hover:text-[#FAF4ED]"
+          className="btn-secondary !py-2 !px-3.5 flex items-center gap-2 text-xs font-bold text-ink hover:text-ink"
         >
-          <ArrowLeft className="w-4 h-4 text-[#D88A3D]" />
+          <ArrowLeft className="w-4 h-4 text-primary" />
           <span>{currentStage === 'select' ? 'Torna alla Home' : 'Cambia scenario'}</span>
         </button>
 
         <div className="flex items-center gap-2">
-          <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#332A24] text-[#E5D7C7] border border-[#483B32]">
-            🎭 <span className="text-[#D88A3D] font-black">{activeLevel}</span>
+          <span className="px-3 py-1 rounded-full text-xs font-bold bg-surface text-ink border border-edge">
+            🎭 <span className="text-primary font-black">{activeLevel}</span>
           </span>
         </div>
       </div>
@@ -275,19 +275,19 @@ export const Scenarios: React.FC<ScenariosProps> = ({
       {/* -------------------- STEPPER (if in active scenario) -------------------- */}
       {currentStage !== 'select' && scenarioData && (
         <div className="bento-card !py-3 flex items-center justify-between overflow-x-auto gap-2 text-xs font-bold">
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'vocab' ? 'bg-[#D88A3D] text-[#241C16]' : 'text-[#A89887]'}`}>
+          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'vocab' ? 'bg-primary text-on-primary' : 'text-muted'}`}>
             <span>1. Vocabolario</span>
           </div>
-          <span className="text-[#5A4B40]">→</span>
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'exercises' ? 'bg-[#D88A3D] text-[#241C16]' : 'text-[#A89887]'}`}>
+          <span className="text-muted">→</span>
+          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'exercises' ? 'bg-primary text-on-primary' : 'text-muted'}`}>
             <span>2. Esercizi ({currentExIndex + 1}/{scenarioData.exercises.length || 8})</span>
           </div>
-          <span className="text-[#5A4B40]">→</span>
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'situation' ? 'bg-[#D88A3D] text-[#241C16]' : 'text-[#A89887]'}`}>
+          <span className="text-muted">→</span>
+          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'situation' ? 'bg-primary text-on-primary' : 'text-muted'}`}>
             <span>3. Situazione</span>
           </div>
-          <span className="text-[#5A4B40]">→</span>
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'summary' ? 'bg-[#6B7C4F] text-[#FAF4ED]' : 'text-[#A89887]'}`}>
+          <span className="text-muted">→</span>
+          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'summary' ? 'bg-moss text-on-moss' : 'text-muted'}`}>
             <span>4. Riepilogo</span>
           </div>
         </div>
@@ -297,7 +297,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
       {isLoading && (
         <div className="bento-card text-center py-16 space-y-6 animate-fade-in">
           <Mascot pose="thinking" size={110} speechBubble={`Sto allestendo la palestra per "${selectedContextName}" con frasi ed esercizi realistici...`} />
-          <div className="flex items-center justify-center gap-3 text-[#D88A3D] font-bold text-sm">
+          <div className="flex items-center justify-center gap-3 text-primary font-bold text-sm">
             <Loader2 className="w-5 h-5 animate-spin" />
             <span>Generazione scenario in corso...</span>
           </div>
@@ -306,7 +306,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
 
       {/* -------------------- ERROR MESSAGE -------------------- */}
       {errorMessage && !isLoading && (
-        <div className="p-4 rounded-2xl bg-red-950/50 border border-red-800/80 text-red-200 text-xs font-bold flex items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-bad-soft/50 border border-bad/80 text-bad-ink text-xs font-bold flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span>⚠️</span>
             <span>{errorMessage}</span>
@@ -335,10 +335,10 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                 <Compass className="w-3.5 h-3.5" />
                 <span>Palestra Pratica a Scenari</span>
               </span>
-              <h1 className="text-2xl sm:text-3xl font-bold font-display text-[#FAF4ED]">
+              <h1 className="text-2xl sm:text-3xl font-bold font-display text-ink">
                 In quale situazione vuoi allenarti?
               </h1>
-              <p className="text-xs sm:text-sm text-[#A89887] font-medium leading-relaxed">
+              <p className="text-xs sm:text-sm text-muted font-medium leading-relaxed">
                 Nessun esame o punteggio rigido: esplora il linguaggio vivo di viaggi, lavoro, cene e imprevisti.
               </p>
             </div>
@@ -355,39 +355,39 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                 <button
                   key={scen.id}
                   onClick={() => handleStartScenario(scen.id, scen.name)}
-                  className="bento-card text-left p-5 flex flex-col justify-between hover:border-[#D88A3D]/70 transition-all group relative overflow-hidden active:scale-[0.99]"
+                  className="bento-card text-left p-5 flex flex-col justify-between hover:border-primary/70 transition-all group relative overflow-hidden active:scale-[0.99]"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-3">
-                      <span className="text-3xl p-2.5 rounded-2xl bg-[#332A24] border border-[#483B32] inline-block group-hover:scale-110 transition-transform">
+                      <span className="text-3xl p-2.5 rounded-2xl bg-surface border border-edge inline-block group-hover:scale-110 transition-transform">
                         {scen.icon}
                       </span>
                       {isCompleted ? (
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#6B7C4F]/20 text-[#8FA36E] border border-[#6B7C4F]/40 flex items-center gap-1">
-                          <Check className="w-3 h-3 text-[#8FA36E]" />
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-moss/20 text-moss-ink border border-line/40 flex items-center gap-1">
+                          <Check className="w-3 h-3 text-moss-ink" />
                           <span>Completato {statusInfo.count > 1 ? `(${statusInfo.count}x)` : ''}</span>
                         </span>
                       ) : isInProgress ? (
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#D88A3D]/20 text-[#D88A3D] border border-[#D88A3D]/40">
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-primary/20 text-primary border border-primary/40">
                           In corso
                         </span>
                       ) : (
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#332A24] text-[#A89887] border border-[#483B32]">
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-surface text-muted border border-edge">
                           Mai provato
                         </span>
                       )}
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[#FAF4ED] group-hover:text-[#D88A3D] transition-colors">
+                      <h3 className="text-base font-bold text-ink group-hover:text-primary transition-colors">
                         {scen.name}
                       </h3>
-                      <p className="text-xs text-[#A89887] line-clamp-2 mt-1">
+                      <p className="text-xs text-muted line-clamp-2 mt-1">
                         {scen.description}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-[#3A2E26] flex items-center justify-between text-xs font-bold text-[#D88A3D]">
+                  <div className="mt-4 pt-3 border-t border-edge flex items-center justify-between text-xs font-bold text-primary">
                     <span>Inizia allenamento</span>
                     <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                   </div>
@@ -398,11 +398,11 @@ export const Scenarios: React.FC<ScenariosProps> = ({
 
           {/* Custom Context Field */}
           <div className="bento-card space-y-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#FAF4ED]">
-              <Sparkles className="w-4 h-4 text-[#D88A3D]" />
+            <div className="flex items-center gap-2 text-sm font-bold text-ink">
+              <Sparkles className="w-4 h-4 text-primary" />
               <span>Hai in mente un contesto specifico?</span>
             </div>
-            <p className="text-xs text-[#A89887]">
+            <p className="text-xs text-muted">
               Scrivi qualsiasi situazione libera: Rocky creerà un mini-modulo personalizzato sul momento.
             </p>
             <div className="flex flex-col sm:flex-row gap-3">
@@ -411,7 +411,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                 value={customInput}
                 onChange={(e) => setCustomInput(e.target.value)}
                 placeholder="Es. Noleggiare una canoa in Canada, Ordinare un cocktail in un rooftop bar..."
-                className="flex-1 bg-[#1C1612] border border-[#483B32] rounded-2xl px-4 py-3 text-sm text-[#FAF4ED] placeholder-[#736357] focus:outline-none focus:border-[#D88A3D]"
+                className="flex-1 bg-ground border border-edge rounded-2xl px-4 py-3 text-sm text-ink placeholder-muted focus:outline-none focus:border-primary"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && customInput.trim()) {
                     handleStartScenario(`custom_${Date.now()}`, customInput.trim());
@@ -441,10 +441,10 @@ export const Scenarios: React.FC<ScenariosProps> = ({
             />
             <div className="space-y-1">
               <span className="badge-amber">Tappa 1 / 4 • Vocabolario chiave</span>
-              <h2 className="text-2xl font-bold font-display text-[#FAF4ED]">
+              <h2 className="text-2xl font-bold font-display text-ink">
                 {scenarioData.scenarioTitle}
               </h2>
-              <p className="text-xs text-[#A89887]">
+              <p className="text-xs text-muted">
                 {scenarioData.vocabulary.length} termini selezionati per il livello {activeLevel}.
               </p>
             </div>
@@ -457,23 +457,23 @@ export const Scenarios: React.FC<ScenariosProps> = ({
               return (
                 <div
                   key={idx}
-                  className="bento-card !p-4 flex flex-col justify-between space-y-3 hover:border-[#D88A3D]/60 transition-colors"
+                  className="bento-card !p-4 flex flex-col justify-between space-y-3 hover:border-primary/60 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-base font-bold text-[#FAF4ED]">
+                        <span className="text-base font-bold text-ink">
                           {item.termine}
                         </span>
                         <button
                           onClick={() => handleSpeak(item.termine)}
-                          className="p-1 rounded-lg bg-[#332A24] text-[#D88A3D] hover:bg-[#D88A3D] hover:text-[#241C16] transition-colors"
+                          className="p-1 rounded-lg bg-surface text-primary hover:bg-primary hover:text-on-primary transition-colors"
                           title="Ascolta pronuncia"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <p className="text-xs font-semibold text-[#8FA36E]">
+                      <p className="text-xs font-semibold text-moss-ink">
                         {item.traduzione}
                       </p>
                     </div>
@@ -482,17 +482,17 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                       onClick={() => handleSaveWord(item.termine, item.traduzione, item.esempio)}
                       className={`p-2 rounded-xl transition-all ${
                         inBurrow
-                          ? 'bg-[#D88A3D]/20 text-[#D88A3D] border border-[#D88A3D]/40'
-                          : 'bg-[#332A24] text-[#A89887] hover:text-[#D88A3D] border border-[#483B32]'
+                          ? 'bg-primary/20 text-primary border border-primary/40'
+                          : 'bg-surface text-muted hover:text-primary border border-edge'
                       }`}
                       title={inBurrow ? 'Salvata in tana' : 'Salva in tana'}
                     >
-                      <Star className={`w-4 h-4 ${inBurrow ? 'fill-[#D88A3D]' : ''}`} />
+                      <Star className={`w-4 h-4 ${inBurrow ? 'fill-primary' : ''}`} />
                     </button>
                   </div>
 
                   {item.esempio && (
-                    <div className="p-2.5 rounded-xl bg-[#1C1612] border border-[#3A2E26] text-xs text-[#E5D7C7]/90 space-y-1">
+                    <div className="p-2.5 rounded-xl bg-ground border border-edge text-xs text-ink/90 space-y-1">
                       <p className="italic">"{item.esempio}"</p>
                     </div>
                   )}
@@ -500,12 +500,12 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                   <div className="flex items-center justify-between text-[11px] pt-1">
                     <button
                       onClick={() => handleOpenDeepDive(item.termine, item.esempio)}
-                      className="text-[#A89887] hover:text-[#FAF4ED] underline decoration-dotted"
+                      className="text-muted hover:text-ink underline decoration-dotted"
                     >
                       Approfondimento
                     </button>
                     {inBurrow && (
-                      <span className="text-[#8FA36E] font-bold flex items-center gap-1">
+                      <span className="text-moss-ink font-bold flex items-center gap-1">
                         <Check className="w-3 h-3" /> In Tana
                       </span>
                     )}
@@ -543,7 +543,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
             if (!currentEx) {
               return (
                 <div className="bento-card text-center py-10">
-                  <p className="text-sm text-[#A89887]">Nessun esercizio disponibile.</p>
+                  <p className="text-sm text-muted">Nessun esercizio disponibile.</p>
                   <button onClick={() => setCurrentStage('situation')} className="btn-primary mt-4">
                     Vai alla situazione →
                   </button>
@@ -575,11 +575,11 @@ export const Scenarios: React.FC<ScenariosProps> = ({
               <div className="space-y-5">
                 {/* Exercise Header Card */}
                 <div className="bento-card flex items-center justify-between !py-3.5">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#A89887]">
-                    <BookOpen className="w-4 h-4 text-[#D88A3D]" />
+                  <div className="flex items-center gap-2 text-xs font-bold text-muted">
+                    <BookOpen className="w-4 h-4 text-primary" />
                     <span>Esercizio {currentExIndex + 1} di {exercises.length}</span>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#332A24] text-[#D88A3D]">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-surface text-primary">
                     {currentEx.tipo.replace('_', ' ').toUpperCase()}
                   </span>
                 </div>
@@ -587,10 +587,10 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                 {/* Question Box */}
                 <div className="bento-card space-y-6">
                   <div className="space-y-2">
-                    <span className="text-xs font-bold text-[#D88A3D] uppercase tracking-wider">
+                    <span className="text-xs font-bold text-primary uppercase tracking-wider">
                       Istruzioni
                     </span>
-                    <h3 className="text-lg sm:text-xl font-bold text-[#FAF4ED]">
+                    <h3 className="text-lg sm:text-xl font-bold text-ink">
                       {currentEx.domanda}
                     </h3>
                   </div>
@@ -602,15 +602,15 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                         const isSelected = currentInput === opt;
                         const isThisCorrect = opt.trim().toLowerCase() === cleanAns;
 
-                        let style = 'bg-[#1C1612] border-[#3A2E26] text-[#E5D7C7] hover:border-[#D88A3D]';
+                        let style = 'bg-ground border-edge text-ink hover:border-primary';
                         if (isAnswered) {
                           if (isThisCorrect) {
-                            style = 'bg-[#6B7C4F]/30 border-[#6B7C4F] text-[#FAF4ED]';
+                            style = 'bg-moss/30 border-line text-ink';
                           } else if (isSelected) {
-                            style = 'bg-red-950/40 border-red-700 text-red-200';
+                            style = 'bg-bad-soft/40 border-bad text-bad-ink';
                           }
                         } else if (isSelected) {
-                          style = 'bg-[#332A24] border-[#D88A3D] text-[#FAF4ED]';
+                          style = 'bg-surface border-primary text-ink';
                         }
 
                         return (
@@ -623,7 +623,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                             className={`p-4 rounded-2xl border text-left text-sm font-semibold transition-all flex items-center justify-between ${style}`}
                           >
                             <span>{opt}</span>
-                            {isAnswered && isThisCorrect && <Check className="w-4 h-4 text-[#8FA36E]" />}
+                            {isAnswered && isThisCorrect && <Check className="w-4 h-4 text-moss-ink" />}
                           </button>
                         );
                       })}
@@ -639,7 +639,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                         value={currentInput}
                         onChange={(e) => setUserAnswers((prev) => ({ ...prev, [currentExIndex]: e.target.value }))}
                         placeholder="Scrivi qui la tua risposta..."
-                        className="w-full bg-[#1C1612] border border-[#483B32] rounded-2xl px-4 py-3 text-sm text-[#FAF4ED] placeholder-[#736357] focus:outline-none focus:border-[#D88A3D]"
+                        className="w-full bg-ground border border-edge rounded-2xl px-4 py-3 text-sm text-ink placeholder-muted focus:outline-none focus:border-primary"
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && !isAnswered && currentInput.trim()) {
                             handleCheckAnswer();
@@ -652,23 +652,23 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                   {/* Feedback Card */}
                   {isAnswered && (
                     <div className={`p-4 rounded-2xl border space-y-2 animate-fade-in ${
-                      isCorrect ? 'bg-[#6B7C4F]/15 border-[#6B7C4F]/50 text-[#E5D7C7]' : 'bg-red-950/30 border-red-800/60 text-red-200'
+                      isCorrect ? 'bg-moss/15 border-line/50 text-ink' : 'bg-bad-soft/30 border-bad/60 text-bad-ink'
                     }`}>
                       <div className="flex items-center gap-2 font-bold text-sm">
                         {isCorrect ? (
                           <>
-                            <CheckCircle2 className="w-4 h-4 text-[#8FA36E]" />
-                            <span className="text-[#8FA36E]">Ottimo! Risposta corretta!</span>
+                            <CheckCircle2 className="w-4 h-4 text-moss-ink" />
+                            <span className="text-moss-ink">Ottimo! Risposta corretta!</span>
                           </>
                         ) : (
                           <>
                             <span>❌</span>
-                            <span>Risposta corretta: <strong className="text-[#FAF4ED]">{currentEx.rispostaCorretta}</strong></span>
+                            <span>Risposta corretta: <strong className="text-ink">{currentEx.rispostaCorretta}</strong></span>
                           </>
                         )}
                       </div>
                       {currentEx.spiegazione && (
-                        <p className="text-xs text-[#A89887]">
+                        <p className="text-xs text-muted">
                           {currentEx.spiegazione}
                         </p>
                       )}
@@ -677,7 +677,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                       {!isWordInBurrow(currentEx.rispostaCorretta) && (
                         <button
                           onClick={() => handleSaveWord(currentEx.rispostaCorretta, currentEx.rispostaCorretta, currentEx.domanda)}
-                          className="mt-2 text-xs font-bold text-[#D88A3D] hover:underline flex items-center gap-1.5"
+                          className="mt-2 text-xs font-bold text-primary hover:underline flex items-center gap-1.5"
                         >
                           <Star className="w-3.5 h-3.5" />
                           <span>Salva questa parola in Tana</span>
@@ -688,7 +688,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
 
                   {/* Actions */}
                   <div className="flex items-center justify-between pt-2">
-                    <span className="text-xs text-[#736357]">
+                    <span className="text-xs text-muted">
                       {correctAnswersCount} corrette su {currentExIndex + (isAnswered ? 1 : 0)}
                     </span>
 
@@ -728,10 +728,10 @@ export const Scenarios: React.FC<ScenariosProps> = ({
             />
             <div className="space-y-1">
               <span className="badge-amber">Tappa 3 / 4 • Situazione reale</span>
-              <h2 className="text-2xl font-bold font-display text-[#FAF4ED]">
+              <h2 className="text-2xl font-bold font-display text-ink">
                 {scenarioData.dialogue?.title || scenarioData.scenarioTitle}
               </h2>
-              <p className="text-xs text-[#A89887]">
+              <p className="text-xs text-muted">
                 {scenarioData.dialogue?.context || 'Mettiti alla prova nel contesto.'}
               </p>
             </div>
@@ -739,14 +739,14 @@ export const Scenarios: React.FC<ScenariosProps> = ({
 
           {/* Dialogue Box */}
           <div className="bento-card space-y-4">
-            <div className="flex items-center justify-between border-b border-[#3A2E26] pb-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#FAF4ED]">
-                <MessageSquare className="w-4 h-4 text-[#D88A3D]" />
+            <div className="flex items-center justify-between border-b border-edge pb-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-ink">
+                <MessageSquare className="w-4 h-4 text-primary" />
                 <span>Dialogo ambientato</span>
               </div>
               <button
                 onClick={() => handleSpeak(scenarioData.dialogue?.text || '')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-[#D88A3D]"
+                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-primary"
               >
                 <Volume2 className="w-3.5 h-3.5" />
                 <span>Ascolta tutto</span>
@@ -762,14 +762,14 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                     key={lIdx}
                     className={`p-3.5 rounded-2xl border flex items-start justify-between gap-3 text-xs sm:text-sm ${
                       isEven
-                        ? 'bg-[#1C1612] border-[#3A2E26] text-[#FAF4ED]'
-                        : 'bg-[#2B231D] border-[#483B32] text-[#FAF4ED]'
+                        ? 'bg-ground border-edge text-ink'
+                        : 'bg-surface border-edge text-ink'
                     }`}
                   >
                     <p className="leading-relaxed flex-1 font-medium">{line}</p>
                     <button
                       onClick={() => handleSpeak(line)}
-                      className="p-1 rounded-lg text-[#A89887] hover:text-[#D88A3D] transition-colors"
+                      className="p-1 rounded-lg text-muted hover:text-primary transition-colors"
                       title="Ascolta questa battuta"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
@@ -783,8 +783,8 @@ export const Scenarios: React.FC<ScenariosProps> = ({
           {/* Comprehension Questions */}
           {scenarioData.dialogue?.questions && scenarioData.dialogue.questions.length > 0 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#FAF4ED]">
-                <HelpCircle className="w-4 h-4 text-[#D88A3D]" />
+              <div className="flex items-center gap-2 text-xs font-bold text-ink">
+                <HelpCircle className="w-4 h-4 text-primary" />
                 <span>Domande di comprensione</span>
               </div>
 
@@ -795,7 +795,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
 
                 return (
                   <div key={q.id || qIdx} className="bento-card space-y-3.5">
-                    <h4 className="text-sm font-bold text-[#FAF4ED]">
+                    <h4 className="text-sm font-bold text-ink">
                       {qIdx + 1}. {q.domanda}
                     </h4>
 
@@ -804,15 +804,15 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                         const isThisSelected = selectedOpt === opt;
                         const isThisCorrect = opt.trim().toLowerCase() === q.rispostaCorretta.trim().toLowerCase();
 
-                        let optClass = 'bg-[#1C1612] border-[#3A2E26] text-[#E5D7C7] hover:border-[#D88A3D]';
+                        let optClass = 'bg-ground border-edge text-ink hover:border-primary';
                         if (isChecked) {
                           if (isThisCorrect) {
-                            optClass = 'bg-[#6B7C4F]/30 border-[#6B7C4F] text-[#FAF4ED]';
+                            optClass = 'bg-moss/30 border-line text-ink';
                           } else if (isThisSelected) {
-                            optClass = 'bg-red-950/40 border-red-700 text-red-200';
+                            optClass = 'bg-bad-soft/40 border-bad text-bad-ink';
                           }
                         } else if (isThisSelected) {
-                          optClass = 'bg-[#332A24] border-[#D88A3D] text-[#FAF4ED]';
+                          optClass = 'bg-surface border-primary text-ink';
                         }
 
                         return (
@@ -826,14 +826,14 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                             className={`p-3 rounded-xl border text-left text-xs font-semibold transition-all flex items-center justify-between ${optClass}`}
                           >
                             <span>{opt}</span>
-                            {isChecked && isThisCorrect && <Check className="w-3.5 h-3.5 text-[#8FA36E]" />}
+                            {isChecked && isThisCorrect && <Check className="w-3.5 h-3.5 text-moss-ink" />}
                           </button>
                         );
                       })}
                     </div>
 
                     {isChecked && (
-                      <p className={`text-xs font-semibold ${isCorrect ? 'text-[#8FA36E]' : 'text-red-300'}`}>
+                      <p className={`text-xs font-semibold ${isCorrect ? 'text-moss-ink' : 'text-bad-ink'}`}>
                         {isCorrect ? '✓ Esatto!' : `Risposta corretta: ${q.rispostaCorretta}`}
                       </p>
                     )}
@@ -870,7 +870,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                 <Trophy className="w-3.5 h-3.5" />
                 <span>Scenario completato con successo!</span>
               </span>
-              <h2 className="text-2xl sm:text-3xl font-bold font-display text-[#FAF4ED]">
+              <h2 className="text-2xl sm:text-3xl font-bold font-display text-ink">
                 {scenarioData.scenarioTitle}
               </h2>
             </div>
@@ -880,28 +880,28 @@ export const Scenarios: React.FC<ScenariosProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
             <div className="bento-card !p-4 text-center space-y-1">
               <span className="text-2xl">📚</span>
-              <p className="text-xl font-bold text-[#FAF4ED]">{scenarioData.vocabulary.length}</p>
-              <p className="text-[11px] text-[#A89887]">Vocaboli esplorati</p>
+              <p className="text-xl font-bold text-ink">{scenarioData.vocabulary.length}</p>
+              <p className="text-[11px] text-muted">Vocaboli esplorati</p>
             </div>
 
             <div className="bento-card !p-4 text-center space-y-1">
               <span className="text-2xl">⭐</span>
-              <p className="text-xl font-bold text-[#D88A3D]">{savedTerms.size}</p>
-              <p className="text-[11px] text-[#A89887]">Salvati in tana</p>
+              <p className="text-xl font-bold text-primary">{savedTerms.size}</p>
+              <p className="text-[11px] text-muted">Salvati in tana</p>
             </div>
 
             <div className="bento-card !p-4 text-center space-y-1">
               <span className="text-2xl">🎯</span>
-              <p className="text-xl font-bold text-[#8FA36E]">
+              <p className="text-xl font-bold text-moss-ink">
                 {correctAnswersCount} / {scenarioData.exercises.length || 8}
               </p>
-              <p className="text-[11px] text-[#A89887]">Esercizi corretti</p>
+              <p className="text-[11px] text-muted">Esercizi corretti</p>
             </div>
 
             <div className="bento-card !p-4 text-center space-y-1">
               <span className="text-2xl">⚡</span>
-              <p className="text-xl font-bold text-[#FAF4ED]">{activeLevel}</p>
-              <p className="text-[11px] text-[#A89887]">Livello praticato</p>
+              <p className="text-xl font-bold text-ink">{activeLevel}</p>
+              <p className="text-[11px] text-muted">Livello praticato</p>
             </div>
           </div>
 
@@ -911,7 +911,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
               onClick={() => handleStartScenario(selectedScenarioId, selectedContextName)}
               className="btn-secondary flex-1 !py-3.5 text-xs font-bold flex items-center justify-center gap-2"
             >
-              <RotateCcw className="w-4 h-4 text-[#D88A3D]" />
+              <RotateCcw className="w-4 h-4 text-primary" />
               <span>Allenati ancora in questo scenario</span>
             </button>
 
@@ -929,20 +929,20 @@ export const Scenarios: React.FC<ScenariosProps> = ({
       {/* -------------------- DEEP DIVE MODAL -------------------- */}
       {activeDeepDiveWord && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bento-card max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-4 animate-scale-up border-[#D88A3D]/40">
-            <div className="flex items-center justify-between border-b border-[#3A2E26] pb-3">
+          <div className="bento-card max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-4 animate-scale-up border-primary/40">
+            <div className="flex items-center justify-between border-b border-edge pb-3">
               <div className="flex items-center gap-2">
-                <span className="text-lg font-bold text-[#FAF4ED]">{activeDeepDiveWord}</span>
+                <span className="text-lg font-bold text-ink">{activeDeepDiveWord}</span>
                 <button
                   onClick={() => handleSpeak(activeDeepDiveWord)}
-                  className="p-1 rounded-lg bg-[#332A24] text-[#D88A3D] hover:bg-[#D88A3D] hover:text-[#241C16]"
+                  className="p-1 rounded-lg bg-surface text-primary hover:bg-primary hover:text-on-primary"
                 >
                   <Volume2 className="w-4 h-4" />
                 </button>
               </div>
               <button
                 onClick={() => setActiveDeepDiveWord(null)}
-                className="text-[#A89887] hover:text-[#FAF4ED] text-sm font-bold"
+                className="text-muted hover:text-ink text-sm font-bold"
               >
                 ✕
               </button>
@@ -950,18 +950,18 @@ export const Scenarios: React.FC<ScenariosProps> = ({
 
             {isDeepDiveLoading ? (
               <div className="py-10 text-center space-y-3">
-                <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#D88A3D]" />
-                <p className="text-xs text-[#A89887]">Analisi approfondita del termine in corso...</p>
+                <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
+                <p className="text-xs text-muted">Analisi approfondita del termine in corso...</p>
               </div>
             ) : deepDiveData ? (
               <div className="space-y-4 text-xs">
                 {/* Base Form Info Row (if conjugated/inflected form) */}
                 {deepDiveData.formaBase && deepDiveData.formaBase.parola && (
-                  <div className="bg-[#1C1612] p-3 rounded-xl border border-[#D88A3D]/50 flex items-center justify-between gap-2 animate-fade-in">
-                    <div className="flex items-center gap-1.5 flex-wrap text-xs text-[#FAF4ED] leading-relaxed">
+                  <div className="bg-ground p-3 rounded-xl border border-primary/50 flex items-center justify-between gap-2 animate-fade-in">
+                    <div className="flex items-center gap-1.5 flex-wrap text-xs text-ink leading-relaxed">
                       <span className="text-sm select-none">🔤</span>
-                      <span className="font-bold text-[#D88A3D]">{activeDeepDiveWord}</span>
-                      <span className="text-[#E5D7C7] font-medium">
+                      <span className="font-bold text-primary">{activeDeepDiveWord}</span>
+                      <span className="text-ink font-medium">
                         {(() => {
                           const rel = (deepDiveData.formaBase.relazione || 'forma di').trim();
                           let cleanRel = rel.replace(/^è\s+/i, '');
@@ -975,12 +975,12 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenDeepDive(deepDiveData.formaBase!.parola)}
-                        className="inline-flex items-center gap-1 font-bold text-[#D88A3D] hover:underline cursor-pointer bg-[#D88A3D]/15 hover:bg-[#D88A3D]/25 px-2 py-0.5 rounded-lg border border-[#D88A3D]/30 transition-all ml-0.5"
+                        className="inline-flex items-center gap-1 font-bold text-primary hover:underline cursor-pointer bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded-lg border border-primary/30 transition-all ml-0.5"
                         title={`Apri approfondimento per la forma base "${deepDiveData.formaBase.parola}"`}
                       >
                         <span className="font-bold underline underline-offset-2">{deepDiveData.formaBase.parola}</span>
                         {deepDiveData.formaBase.traduzione && (
-                          <span className="text-[#8FA36E] font-normal">({deepDiveData.formaBase.traduzione})</span>
+                          <span className="text-moss-ink font-normal">({deepDiveData.formaBase.traduzione})</span>
                         )}
                         <span className="text-[10px]">↗</span>
                       </button>
@@ -1001,23 +1001,23 @@ export const Scenarios: React.FC<ScenariosProps> = ({
 
                 {deepDiveData.significati && deepDiveData.significati.length > 0 && (
                   <div className="space-y-2">
-                    <span className="text-[#D88A3D] font-bold block text-xs uppercase tracking-wider">
+                    <span className="text-primary font-bold block text-xs uppercase tracking-wider">
                       Significati distinti ({deepDiveData.significati.length}):
                     </span>
                     <div className="space-y-2">
                       {deepDiveData.significati.map((item: any, sIdx: number) => (
-                        <div key={sIdx} className="p-3 rounded-xl bg-[#1C1612] border border-[#3A2E26] space-y-1 text-xs">
+                        <div key={sIdx} className="p-3 rounded-xl bg-ground border border-edge space-y-1 text-xs">
                           <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                            <span className="font-bold text-[#FAF4ED]">{sIdx + 1}. {item.traduzione}</span>
+                            <span className="font-bold text-ink">{sIdx + 1}. {item.traduzione}</span>
                             {item.contesto && (
-                              <span className="text-[10px] text-[#8FA36E] bg-[#2B231D] px-1.5 py-0.5 rounded border border-[#3A2E26]">
+                              <span className="text-[10px] text-moss-ink bg-surface px-1.5 py-0.5 rounded border border-edge">
                                 {item.contesto}
                               </span>
                             )}
                           </div>
-                          {item.spiegazione && <p className="text-[#E5D7C7] text-[11px]">{item.spiegazione}</p>}
+                          {item.spiegazione && <p className="text-ink text-[11px]">{item.spiegazione}</p>}
                           {item.esempio && (
-                            <p className="text-[#D88A3D] italic text-[11px]">"{item.esempio}" {item.esempioTraduzione && <span className="text-[#A89887]">({item.esempioTraduzione})</span>}</p>
+                            <p className="text-primary italic text-[11px]">"{item.esempio}" {item.esempioTraduzione && <span className="text-muted">({item.esempioTraduzione})</span>}</p>
                           )}
                         </div>
                       ))}
@@ -1026,27 +1026,27 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                 )}
 
                 {deepDiveData.significato && (
-                  <div className="p-3 rounded-xl bg-[#1C1612] border border-[#3A2E26]">
-                    <span className="text-[#D88A3D] font-bold block mb-1">Significato principale</span>
-                    <p className="text-[#FAF4ED]">{deepDiveData.significato}</p>
+                  <div className="p-3 rounded-xl bg-ground border border-edge">
+                    <span className="text-primary font-bold block mb-1">Significato principale</span>
+                    <p className="text-ink">{deepDiveData.significato}</p>
                   </div>
                 )}
 
                 {deepDiveData.sfumature && (
-                  <div className="p-3 rounded-xl bg-[#1C1612] border border-[#3A2E26]">
-                    <span className="text-[#8FA36E] font-bold block mb-1">Uso e sfumature</span>
-                    <p className="text-[#E5D7C7]">{deepDiveData.sfumature}</p>
+                  <div className="p-3 rounded-xl bg-ground border border-edge">
+                    <span className="text-moss-ink font-bold block mb-1">Uso e sfumature</span>
+                    <p className="text-ink">{deepDiveData.sfumature}</p>
                   </div>
                 )}
 
                 {deepDiveData.collocazioni && deepDiveData.collocazioni.length > 0 && (
                   <div className="space-y-1.5">
-                    <span className="text-[#FAF4ED] font-bold block">Collocazioni tipiche:</span>
+                    <span className="text-ink font-bold block">Collocazioni tipiche:</span>
                     <div className="space-y-1">
                       {deepDiveData.collocazioni.map((c: any, cIdx: number) => (
-                        <div key={cIdx} className="p-2 rounded-lg bg-[#1C1612] flex justify-between">
-                          <span className="text-[#D88A3D] font-semibold">{c.target}</span>
-                          <span className="text-[#A89887]">{c.native}</span>
+                        <div key={cIdx} className="p-2 rounded-lg bg-ground flex justify-between">
+                          <span className="text-primary font-semibold">{c.target}</span>
+                          <span className="text-muted">{c.native}</span>
                         </div>
                       ))}
                     </div>
@@ -1071,7 +1071,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="py-6 text-center text-xs text-[#A89887]">
+              <div className="py-6 text-center text-xs text-muted">
                 Nessun approfondimento disponibile.
               </div>
             )}

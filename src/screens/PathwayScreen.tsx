@@ -199,34 +199,34 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
   const topicsSummary = lezioni.map((l) => `${l.tipo}: ${l.title || l.argomentoRiferimento}`);
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#1A1512] text-[#F2E8D5] flex flex-col overflow-hidden select-none animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 bg-ground text-ink flex flex-col overflow-hidden select-none animate-in fade-in duration-200">
       {/* Top sticky navigation bar */}
       {/* Header with prominent Back Button to Tana */}
-      <header className="shrink-0 bg-[#2B2622]/95 border-b border-[#6B7C4F]/30 backdrop-blur-md px-3 sm:px-6 py-3 flex items-center justify-between z-20 shadow-lg sticky top-0">
+      <header className="shrink-0 bg-surface/95 border-b border-line/30 backdrop-blur-md px-3 sm:px-6 py-3 flex items-center justify-between z-20 shadow-lg sticky top-0">
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={onClose}
             id="btn-close-pathway"
-            className="px-3 sm:px-4 py-2 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/40 hover:border-[#E8802F] text-[#F2E8D5] flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-all active:scale-95 shadow-md group"
+            className="px-3 sm:px-4 py-2 rounded-2xl bg-ground border-2 border-line/40 hover:border-primary text-ink flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-all active:scale-95 shadow-md group"
             title="Indietro"
           >
-            <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 text-[#E8802F] group-hover:-translate-x-0.5 transition-transform" />
+            <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 text-primary group-hover:-translate-x-0.5 transition-transform" />
             <span className="font-extrabold font-display text-xs sm:text-sm">Indietro</span>
           </button>
 
           <div className="hidden sm:block">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#859966] font-display">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-moss-ink font-display">
                 Percorso Guidato CEFR
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#6B7C4F] text-[#1A1512] text-[10px] font-black font-display">
+              <span className="px-2 py-0.5 rounded-full bg-moss text-on-moss text-[10px] font-black font-display">
                 Livello {currentStudyLevel}
               </span>
             </div>
-            <h1 className="text-sm font-extrabold font-display text-[#F2E8D5] leading-tight flex items-center gap-1.5">
+            <h1 className="text-sm font-extrabold font-display text-ink leading-tight flex items-center gap-1.5">
               <span>Mappa di Gioco</span>
-              <span className="text-xs font-bold text-[#859966] font-display">
+              <span className="text-xs font-bold text-moss-ink font-display">
                 ({completedCount}/8 superate)
               </span>
             </h1>
@@ -239,7 +239,7 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
             type="button"
             onClick={handleReinforcePath}
             title="Genera un nuovo percorso di 8 lezioni a questo livello"
-            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#1A1512] hover:bg-[#2B2622] border border-[#6B7C4F]/40 text-[#859966] hover:text-[#F2E8D5] text-xs font-extrabold font-display flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-ground hover:bg-surface border border-line/40 text-moss-ink hover:text-ink text-xs font-extrabold font-display flex items-center gap-1 cursor-pointer transition-all active:scale-95"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Rinforza</span>
@@ -249,7 +249,7 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
           <button
             type="button"
             onClick={onOpenLevelTest}
-            className="px-3 py-1.5 rounded-xl bg-[#E8802F]/15 hover:bg-[#E8802F]/25 border border-[#E8802F]/40 text-[#E8802F] text-xs font-extrabold font-display flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
+            className="px-3 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/40 text-primary text-xs font-extrabold font-display flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
           >
             <Target className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Test di livello</span>
@@ -261,26 +261,26 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
       {/* Main scrolling path canvas */}
       <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 max-w-lg mx-auto w-full relative space-y-8">
         {/* Compact Path Status Banner */}
-        <div className="bg-[#2B2622] rounded-2xl p-3.5 sm:p-4 border border-[#6B7C4F]/30 shadow-md flex items-center justify-between gap-3">
+        <div className="bg-surface rounded-2xl p-3.5 sm:p-4 border border-line/30 shadow-md flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="text-xl shrink-0">🧭</span>
             <div className="min-w-0">
-              <h2 className="text-xs sm:text-sm font-black font-display text-[#F2E8D5] truncate">
+              <h2 className="text-xs sm:text-sm font-black font-display text-ink truncate">
                 {isMaxLevel ? 'Padronanza Livello C2' : `Percorso verso il livello ${nextLevel || 'C2'}`}
               </h2>
-              <p className="text-[11px] text-[#F2E8D5]/65 font-medium truncate">
+              <p className="text-[11px] text-ink/65 font-medium truncate">
                 8 lezioni sequenziali + Checkpoint
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-black font-display text-[#E8802F]">
+            <span className="text-xs font-black font-display text-primary">
               {completedCount}/8
             </span>
-            <div className="w-12 sm:w-16 h-2 bg-[#1A1512] rounded-full border border-[#6B7C4F]/30 overflow-hidden">
+            <div className="w-12 sm:w-16 h-2 bg-ground rounded-full border border-line/30 overflow-hidden">
               <div
-                className="h-full bg-[#E8802F] transition-all duration-500 rounded-full"
+                className="h-full bg-primary transition-all duration-500 rounded-full"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -424,7 +424,7 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
                 </div>
 
                 {/* Start node */}
-                <div className="px-4 py-1.5 rounded-full bg-[#E8802F] text-[#1A1512] border-2 border-[#F2E8D5] shadow-lg flex items-center gap-2 font-display">
+                <div className="px-4 py-1.5 rounded-full bg-primary text-on-primary border-2 border-ink shadow-lg flex items-center gap-2 font-display">
                   <span className="text-xs font-black">START</span>
                   <span className="text-xs font-bold opacity-80">•</span>
                   <span className="text-xs font-black">Livello {currentStudyLevel}</span>
@@ -435,7 +435,7 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
             {/* 2. THE 8 SEQUENTIAL GUIDED LESSON NODES */}
             {loadingPath ? (
               <div className="py-16 text-center">
-                <p className="text-xs font-bold text-[#859966] font-display animate-pulse">
+                <p className="text-xs font-bold text-moss-ink font-display animate-pulse">
                   Caricamento del sentiero guidato...
                 </p>
               </div>
@@ -482,7 +482,7 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
                         {/* Interactive circular game node */}
                         <div className="relative">
                           {isNextUp && (
-                            <span className="absolute -top-6 left-1/2 -translate-x-1/2 bg-[#E8802F] text-[#1A1512] font-black text-[10px] font-display px-2 py-0.5 rounded-full shadow-md whitespace-nowrap animate-bounce z-10">
+                            <span className="absolute -top-6 left-1/2 -translate-x-1/2 bg-primary text-on-primary font-black text-[10px] font-display px-2 py-0.5 rounded-full shadow-md whitespace-nowrap animate-bounce z-10">
                               Tocca per iniziare!
                             </span>
                           )}
@@ -490,36 +490,36 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
                           <div
                             className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center border-3 transition-transform shadow-lg ${
                               isCompleted
-                                ? 'bg-[#6B7C4F] text-[#1A1512] border-[#859966] group-hover:scale-105'
+                                ? 'bg-moss text-on-moss border-line group-hover:scale-105'
                                 : isNextUp
-                                ? 'bg-[#E8802F] text-[#1A1512] border-[#F2E8D5] ring-4 ring-[#E8802F]/30 group-hover:scale-110 shadow-xl'
-                                : 'bg-[#1A1512] text-[#F2E8D5]/30 border-[#6B7C4F]/25'
+                                ? 'bg-primary text-on-primary border-ink ring-4 ring-primary/30 group-hover:scale-110 shadow-xl'
+                                : 'bg-ground text-ink/30 border-line/25'
                             }`}
                           >
                             {isCompleted ? (
-                              <Check className="w-7 h-7 stroke-[3] text-[#1A1512]" />
+                              <Check className="w-7 h-7 stroke-[3] text-on-primary" />
                             ) : isUnlocked ? (
                               <span className="text-2xl">{typeEmoji}</span>
                             ) : (
-                              <Lock className="w-5 h-5 text-[#F2E8D5]/35" />
+                              <Lock className="w-5 h-5 text-ink/35" />
                             )}
                           </div>
                         </div>
 
                         {/* Compact text pill below the node */}
-                        <div className="mt-1 text-center max-w-[140px] sm:max-w-[160px] bg-[#1A1512]/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-[#6B7C4F]/20">
+                        <div className="mt-1 text-center max-w-[140px] sm:max-w-[160px] bg-ground/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-line/20">
                           <span
                             className={`text-[11px] font-black font-display block leading-tight ${
                               isCompleted
-                                ? 'text-[#859966]'
+                                ? 'text-moss-ink'
                                 : isNextUp
-                                ? 'text-[#E8802F] group-hover:underline'
-                                : 'text-[#F2E8D5]/60'
+                                ? 'text-primary group-hover:underline'
+                                : 'text-ink/60'
                             }`}
                           >
                             {lesson.ordine}. {typeLabel}
                           </span>
-                          <span className="text-[10px] text-[#F2E8D5]/80 font-medium truncate block">
+                          <span className="text-[10px] text-ink/80 font-medium truncate block">
                             {lesson.title}
                           </span>
                         </div>
@@ -545,36 +545,36 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
                 <div
                   className={`w-16 h-16 sm:w-18 sm:h-18 rounded-3xl flex items-center justify-center border-3 transition-transform shadow-xl ${
                     lessonPath?.checkpointSuperato === true
-                      ? 'bg-[#6B7C4F] text-[#1A1512] border-[#859966] group-hover:scale-105'
+                      ? 'bg-moss text-on-moss border-line group-hover:scale-105'
                       : allLessonsCompleted
-                      ? 'bg-[#E8802F] text-[#1A1512] border-[#F2E8D5] ring-4 ring-[#E8802F]/30 animate-pulse group-hover:scale-110'
-                      : 'bg-[#1A1512] text-[#F2E8D5]/35 border-[#6B7C4F]/30'
+                      ? 'bg-primary text-on-primary border-ink ring-4 ring-primary/30 animate-pulse group-hover:scale-110'
+                      : 'bg-ground text-ink/35 border-line/30'
                   }`}
                 >
                   {lessonPath?.checkpointSuperato === true ? (
-                    <Check className="w-8 h-8 stroke-[3] text-[#1A1512]" />
+                    <Check className="w-8 h-8 stroke-[3] text-on-primary" />
                   ) : allLessonsCompleted ? (
-                    <Trophy className="w-8 h-8 text-[#1A1512]" />
+                    <Trophy className="w-8 h-8 text-on-primary" />
                   ) : (
-                    <Lock className="w-6 h-6 text-[#F2E8D5]/40" />
+                    <Lock className="w-6 h-6 text-ink/40" />
                   )}
                 </div>
 
-                <div className="mt-1 text-center max-w-[180px] bg-[#1A1512]/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-[#6B7C4F]/20">
+                <div className="mt-1 text-center max-w-[180px] bg-ground/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-line/20">
                   <span
                     className={`text-xs font-black font-display block leading-tight ${
                       lessonPath?.checkpointSuperato === true
-                        ? 'text-[#859966]'
+                        ? 'text-moss-ink'
                         : allLessonsCompleted
-                        ? 'text-[#E8802F]'
-                        : 'text-[#F2E8D5]/60'
+                        ? 'text-primary'
+                        : 'text-ink/60'
                     }`}
                   >
                     {lessonPath?.checkpointSuperato === true
                       ? 'Checkpoint Superato ✓'
                       : 'Checkpoint (10 Domande)'}
                   </span>
-                  <span className="text-[10px] text-[#F2E8D5]/80 font-medium block">
+                  <span className="text-[10px] text-ink/80 font-medium block">
                     {allLessonsCompleted ? 'Tocca per avviare il test' : `${completedCount}/8 lezioni completate`}
                   </span>
                 </div>
@@ -589,14 +589,14 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
                   onClick={onOpenLevelTest}
                   className="flex flex-col items-center group cursor-pointer"
                 >
-                  <div className="w-14 h-14 rounded-2xl bg-[#1A1512] text-[#E8802F] border-2 border-[#E8802F]/40 group-hover:border-[#E8802F] flex items-center justify-center font-black font-display text-base shadow-md group-hover:scale-105 transition-transform">
+                  <div className="w-14 h-14 rounded-2xl bg-ground text-primary border-2 border-primary/40 group-hover:border-primary flex items-center justify-center font-black font-display text-base shadow-md group-hover:scale-105 transition-transform">
                     <Target className="w-6 h-6" />
                   </div>
-                  <div className="mt-1 text-center bg-[#1A1512]/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-[#6B7C4F]/20">
-                    <span className="text-xs font-black text-[#F2E8D5]/90 group-hover:text-[#E8802F] transition-colors font-display block">
+                  <div className="mt-1 text-center bg-ground/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-line/20">
+                    <span className="text-xs font-black text-ink/90 group-hover:text-primary transition-colors font-display block">
                       Test Livello {nextLevel}
                     </span>
-                    <span className="text-[10px] text-[#859966] font-medium block">
+                    <span className="text-[10px] text-moss-ink font-medium block">
                       Sblocca il prossimo livello →
                     </span>
                   </div>

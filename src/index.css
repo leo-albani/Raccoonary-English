@@ -1,83 +1,229 @@
 @import "tailwindcss";
 
-@theme {
-  --font-display: 'Fredoka', cursive, sans-serif;
-  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+/*
+ * Raccoonary design system.
+ * Colours come from the raccoon himself: the denim of his hoodie, the canvas behind him,
+ * the amber letter on his cap, the charcoal rings of his tail.
+ * Every colour is a token, so the light and dark themes (and any future change) live here only.
+ */
 
-  --color-notte: #1A1512;
-  --color-corteccia: #3A2B22;
-  --color-muschio: #6B7C4F;
-  --color-salvia: #859966;
-  --color-muschio-chiaro: #9BB07A;
-  --color-zucca: #E8802F;
-  --color-ocra: #C99A3D;
-  --color-carta: #F2E8D5;
-  --color-antracite: #2B2622;
+:root {
+  color-scheme: light;
+  --ground: #f7f2e7; /* page */
+  --surface: #ffffff; /* cards, sheets */
+  --tela: #f1e1c4; /* the canvas the mascot is painted on */
+  --edge: #e4dccb; /* quiet solid border */
+  --line: #7c7667; /* border colour meant to be used with opacity */
+  --ink: #1c2740; /* text */
+  --muted: #5e6779; /* secondary text */
+
+  --primary: #2b58a6; /* denim */
+  --primary-deep: #1f4585;
+  --on-primary: #ffffff;
+
+  --moss: #56733a; /* his vest: secondary fills */
+  --on-moss: #ffffff;
+  --moss-ink: #4b6630;
+
+  --reward: #e2a129; /* acorns, streaks */
+  --on-reward: #2a1e00;
+  --reward-ink: #8a5a00;
+  --reward-soft: #fbefd3;
+
+  --ok: #2f8a57;
+  --ok-ink: #1f6e42;
+  --ok-soft: #e1f2e7;
+  --bad: #c8463b;
+  --bad-ink: #a83228;
+  --bad-soft: #fbe6e3;
+  --plum: #7a5aa8;
+  --plum-ink: #5d4390;
+
+  --ring-dark: #2e3540; /* tail rings */
+  --ring-light: #d9d2c3;
+
+  --sh-card: 0 1px 2px rgba(28, 39, 64, 0.06), 0 6px 18px -8px rgba(28, 39, 64, 0.18);
+  --sh-float: 0 12px 32px -10px rgba(28, 39, 64, 0.35);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #131a28;
+  --surface: #1d2638;
+  --tela: #f1e1c4;
+  --edge: #2c374d;
+  --line: #8c9ab8;
+  --ink: #f1e8d6;
+  --muted: #a4adbf;
+
+  --primary: #8db0f0;
+  --primary-deep: #5c82c8;
+  --on-primary: #101828;
+
+  --moss: #5f7a44;
+  --on-moss: #f4f7ec;
+  --moss-ink: #a9c283;
+
+  --reward: #e9b04a;
+  --on-reward: #2a1e00;
+  --reward-ink: #f0c36b;
+  --reward-soft: #3a2e14;
+
+  --ok: #4fb37e;
+  --ok-ink: #7fd3a4;
+  --ok-soft: #173326;
+  --bad: #d9574b;
+  --bad-ink: #f39b92;
+  --bad-soft: #3b1b19;
+  --plum: #9b7fd0;
+  --plum-ink: #cbb8f2;
+
+  --ring-dark: #0b101a;
+  --ring-light: #c9cfda;
+
+  --sh-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 20px -10px rgba(0, 0, 0, 0.6);
+  --sh-float: 0 14px 36px -10px rgba(0, 0, 0, 0.7);
+}
+
+@theme inline {
+  --font-sans: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-word: 'Literata Variable', 'Literata', Georgia, 'Times New Roman', serif;
+
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-tela: var(--tela);
+  --color-edge: var(--edge);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-deep: var(--primary-deep);
+  --color-on-primary: var(--on-primary);
+  --color-moss: var(--moss);
+  --color-on-moss: var(--on-moss);
+  --color-moss-ink: var(--moss-ink);
+  --color-reward: var(--reward);
+  --color-on-reward: var(--on-reward);
+  --color-reward-ink: var(--reward-ink);
+  --color-reward-soft: var(--reward-soft);
+  --color-ok: var(--ok);
+  --color-ok-ink: var(--ok-ink);
+  --color-ok-soft: var(--ok-soft);
+  --color-bad: var(--bad);
+  --color-on-bad: #ffffff;
+  --color-bad-ink: var(--bad-ink);
+  --color-bad-soft: var(--bad-soft);
+  --color-plum: var(--plum);
+  --color-plum-ink: var(--plum-ink);
+  --color-ring-dark: var(--ring-dark);
+  --color-ring-light: var(--ring-light);
+
+  --shadow-card: var(--sh-card);
+  --shadow-float: var(--sh-float);
+
+  --animate-fade-in: fade-in 0.18s ease-out both;
+  --animate-rise: rise 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pop: pop 0.32s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  --animate-shake: shake 0.36s ease-in-out both;
+  --animate-scale-up: pop 0.28s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pop {
+  0% { transform: scale(0.94); }
+  60% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+  88% { transform: translateX(2px); }
+}
+@keyframes mic-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--bad) 45%, transparent); }
+  100% { box-shadow: 0 0 0 22px color-mix(in oklab, var(--bad) 0%, transparent); }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  background-color: #1A1512;
-  color: #F2E8D5;
+  font-family: var(--font-sans);
+  background-color: var(--ground);
+  color: var(--ink);
   min-height: 100vh;
+  min-height: 100dvh;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+button,
+[role='button'] {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Inputs below 16px make iOS zoom the page on focus. */
+input,
+textarea,
+select {
+  font-size: max(16px, 1em);
 }
 
 .font-display {
-  font-family: 'Fredoka', cursive, sans-serif;
+  font-family: var(--font-display);
+  letter-spacing: -0.005em;
 }
 
-/* High-Contrast Typographic Utilities (AA & AAA compliant on dark backgrounds #1A1512 and #2B2622) */
-.text-carta {
-  color: #F2E8D5;
+/* The studied word, set like a dictionary headword. */
+.font-word {
+  font-family: var(--font-word);
+  font-optical-sizing: auto;
+  letter-spacing: -0.01em;
 }
 
-.text-carta-soft {
-  color: rgba(242, 232, 213, 0.82);
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 0.75rem);
 }
 
-.text-carta-muted {
-  color: rgba(242, 232, 213, 0.65);
-}
+/* ---------- Shared pieces used by every screen ---------- */
 
-.text-zucca-full {
-  color: #E8802F;
-}
-
-.text-salvia-light {
-  color: #859966;
-}
-
-.text-ocra-bright {
-  color: #C99A3D;
-}
-
-/* Bento Card System in dark theme: Antracite background, subtle moss border, soft deep shadow */
 .bento-card {
-  background-color: #2B2622;
-  color: #F2E8D5;
-  border-radius: 28px;
-  box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.45), 0 4px 10px -2px rgba(0, 0, 0, 0.25);
-  border: 1.5px solid rgba(107, 124, 79, 0.28);
-  padding: 1.75rem;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  background-color: var(--surface);
+  color: var(--ink);
+  border-radius: 20px;
+  border: 1px solid var(--edge);
+  box-shadow: var(--sh-card);
+  padding: 1.25rem;
 }
 
-.bento-card:hover {
-  box-shadow: 0 14px 30px -4px rgba(0, 0, 0, 0.65), 0 6px 14px -2px rgba(0, 0, 0, 0.35);
-  border-color: rgba(107, 124, 79, 0.45);
-}
-
-/* Primary Action Button: Full Zucca, high-contrast dark text (#1A1512), bold Fredoka, tactile shadow */
 .btn-zucca {
-  background-color: #E8802F;
-  color: #1A1512;
-  font-weight: 800;
-  font-family: 'Fredoka', cursive, sans-serif;
-  border-radius: 9999px;
-  padding: 14px 28px;
-  box-shadow: 0 4px 0px #b55d1a, 0 8px 18px rgba(232, 128, 47, 0.35);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+  background-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  font-family: var(--font-display);
+  border-radius: 16px;
+  padding: 14px 22px;
+  box-shadow: 0 3px 0 var(--primary-deep);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -85,18 +231,15 @@ body {
   text-align: center;
   border: none;
   line-height: 1.2;
+  min-height: 48px;
 }
-
 .btn-zucca:hover {
-  background-color: #f08938;
-  box-shadow: 0 4px 0px #b55d1a, 0 10px 22px rgba(232, 128, 47, 0.45);
+  filter: brightness(1.06);
 }
-
 .btn-zucca:active {
   transform: translateY(3px);
-  box-shadow: 0 1px 0px #b55d1a, 0 3px 8px rgba(232, 128, 47, 0.25);
+  box-shadow: 0 0 0 var(--primary-deep);
 }
-
 .btn-zucca:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -104,224 +247,151 @@ body {
   box-shadow: none;
 }
 
-/* Secondary Button: Outline in Muschio or Zucca on dark background */
 .btn-secondary,
 .btn-zucca-outline,
 .btn-muschio-outline {
-  background-color: rgba(43, 38, 34, 0.6);
-  color: #F2E8D5;
-  font-weight: 800;
-  font-family: 'Fredoka', cursive, sans-serif;
-  border: 2px solid rgba(107, 124, 79, 0.5);
-  border-radius: 9999px;
-  padding: 12px 24px;
-  transition: all 0.15s ease;
+  background-color: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  font-family: var(--font-display);
+  border: 1.5px solid var(--edge);
+  border-radius: 16px;
+  padding: 12px 20px;
+  box-shadow: 0 3px 0 var(--edge);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, border-color 0.15s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   text-align: center;
   line-height: 1.2;
+  min-height: 48px;
 }
-
 .btn-secondary:hover,
 .btn-zucca-outline:hover,
 .btn-muschio-outline:hover {
-  background-color: rgba(107, 124, 79, 0.25);
-  color: #ffffff;
-  border-color: #6B7C4F;
+  border-color: color-mix(in oklab, var(--line) 60%, transparent);
 }
-
 .btn-secondary:active,
 .btn-zucca-outline:active,
 .btn-muschio-outline:active {
-  transform: translateY(1px);
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--edge);
 }
-
 .btn-secondary:disabled,
 .btn-zucca-outline:disabled,
 .btn-muschio-outline:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: not-allowed;
   transform: none;
 }
 
-/* Leaf Badge */
-.badge-leaf {
-  background-color: #6B7C4F;
-  color: #F2E8D5;
-  border-radius: 14px 3px 14px 3px;
-  padding: 5px 14px;
-  font-size: 0.8rem;
-  font-weight: 800;
-  font-family: 'Fredoka', cursive, sans-serif;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  letter-spacing: 0.02em;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(242, 232, 213, 0.15);
-}
-
-.badge-zucca {
-  background-color: rgba(232, 128, 47, 0.18);
-  color: #E8802F;
-  border: 1.5px solid rgba(232, 128, 47, 0.45);
-  border-radius: 14px 3px 14px 3px;
-  padding: 5px 14px;
-  font-size: 0.8rem;
-  font-weight: 800;
-  font-family: 'Fredoka', cursive, sans-serif;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.badge-ocra {
-  background-color: rgba(201, 154, 61, 0.18);
-  color: #C99A3D;
-  border: 1.5px solid rgba(201, 154, 61, 0.45);
-  border-radius: 14px 3px 14px 3px;
-  padding: 5px 14px;
-  font-size: 0.8rem;
-  font-weight: 800;
-  font-family: 'Fredoka', cursive, sans-serif;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
+.badge-leaf,
+.badge-zucca,
+.badge-ocra,
 .badge-muschio {
-  background-color: rgba(107, 124, 79, 0.22);
-  color: #9BB07A;
-  border: 1.5px solid rgba(107, 124, 79, 0.45);
-  border-radius: 14px 3px 14px 3px;
-  padding: 5px 14px;
+  border-radius: 999px;
+  padding: 4px 12px;
   font-size: 0.8rem;
-  font-weight: 800;
-  font-family: 'Fredoka', cursive, sans-serif;
+  font-weight: 700;
+  font-family: var(--font-display);
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
 }
+.badge-leaf {
+  background-color: var(--moss);
+  color: var(--on-moss);
+}
+.badge-zucca {
+  background-color: color-mix(in oklab, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+.badge-ocra {
+  background-color: var(--reward-soft);
+  color: var(--reward-ink);
+}
+.badge-muschio {
+  background-color: color-mix(in oklab, var(--moss) 16%, transparent);
+  color: var(--moss-ink);
+}
 
-/* Input Fields in Tana Theme */
 .input-tana {
-  background-color: #1A1512;
-  color: #F2E8D5;
-  border: 1.5px solid rgba(107, 124, 79, 0.35);
-  border-radius: 1rem;
-  padding: 0.875rem 1.125rem;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  font-size: 0.925rem;
+  background-color: var(--surface);
+  color: var(--ink);
+  border: 1.5px solid var(--edge);
+  border-radius: 14px;
+  padding: 0.875rem 1rem;
+  font-family: var(--font-sans);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
   width: 100%;
 }
-
 .input-tana::placeholder {
-  color: rgba(242, 232, 213, 0.45);
+  color: color-mix(in oklab, var(--ink) 45%, transparent);
 }
-
 .input-tana:focus {
-  border-color: #E8802F;
+  border-color: var(--primary);
   outline: none;
-  box-shadow: 0 0 0 2px rgba(232, 128, 47, 0.25);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 22%, transparent);
 }
 
-/* Thick, smooth progress bar tracks & fills */
 .progress-track {
   width: 100%;
-  height: 0.875rem; /* 14px */
-  background-color: rgba(242, 232, 213, 0.12);
+  height: 0.625rem;
+  background-color: color-mix(in oklab, var(--ink) 10%, transparent);
   border-radius: 9999px;
   overflow: hidden;
   position: relative;
 }
-
 .progress-fill {
   height: 100%;
   border-radius: 9999px;
-  transition: width 0.6s cubic-bezier(0.34, 1.3, 0.64, 1);
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-
 .progress-fill-zucca {
-  background-color: #E8802F;
-  box-shadow: 0 1px 8px rgba(232, 128, 47, 0.45);
+  background-color: var(--primary);
 }
-
 .progress-fill-ocra {
-  background-color: #C99A3D;
-  box-shadow: 0 1px 8px rgba(201, 154, 61, 0.45);
+  background-color: var(--reward);
 }
-
 .progress-fill-muschio {
-  background-color: #6B7C4F;
-  box-shadow: 0 1px 8px rgba(107, 124, 79, 0.45);
+  background-color: var(--moss);
 }
 
-/* Custom dark scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #1A1512;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(107, 124, 79, 0.4);
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(107, 124, 79, 0.7);
-}
+/* ---------- Mascot ---------- */
 
-/* Rocky Mascotte Micro-Animations */
 @keyframes raccoon-breathe {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-3.5px);
-  }
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
 }
-
 @keyframes raccoon-pop-in {
-  0% {
-    opacity: 0;
-    transform: scale(0.88);
-  }
-  65% {
-    opacity: 1;
-    transform: scale(1.05);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
+  0% { opacity: 0; transform: scale(0.9); }
+  100% { opacity: 1; transform: scale(1); }
 }
-
 .raccoon-breathe {
-  animation: raccoon-breathe 2.2s ease-in-out infinite;
-  will-change: transform;
+  animation: raccoon-breathe 3s ease-in-out infinite;
+}
+.raccoon-entrance {
+  animation: raccoon-pop-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-.raccoon-entrance {
-  animation: raccoon-pop-in 0.38s cubic-bezier(0.34, 1.4, 0.64, 1) forwards;
-  will-change: transform, opacity;
+/* The mascot images have the canvas colour painted in; this fades their square edge away. */
+.mascot-blend {
+  -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 72%, transparent 100%);
+}
+
+.mic-live {
+  animation: mic-pulse 1.1s ease-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .raccoon-breathe {
-    animation: none !important;
-    transform: none !important;
-  }
-  .raccoon-entrance {
-    animation: none !important;
-    transform: none !important;
-    opacity: 1 !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
-
-
-
-

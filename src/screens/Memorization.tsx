@@ -1,41 +1,31 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Ear, List, Turtle, Volume2, X } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
-import { VocabItem, ExerciseError, AnswerEvaluationResult } from '../types';
-import { evaluateUserAnswer, generatePlausibleVocabOptions } from '../services/gemini';
-import { calculateNextReview, filterDueItems } from '../services/leitner';
-import { TanaManager } from '../components/TanaManager';
-import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../data/languages';
+import { ExerciseError, UserProfile, VocabItem } from '../types';
+import { evaluateUserAnswer } from '../services/gemini';
+import { calculateNextReview, LEITNER_DELAYS, repeatSameBox } from '../services/leitner';
+import { fetchConfusables, Confusable } from '../services/reviewApi';
+import { canSpeak, speak, stopSpeaking } from '../services/speech';
 import { playSound } from '../services/sound';
-import { ArrowLeft, BookOpen, Target, Sparkles, CheckCircle2, XCircle, HelpCircle, Layers, Star, PenTool, CheckSquare } from 'lucide-react';
-import { VerbFormsTable } from '../components/VerbFormsTable';
+import { TanaManager } from '../components/TanaManager';
+import { TailProgress } from '../ui/TailRings';
+import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
+import { gradeTyped, sameAnswer } from '../engine/checkAnswer';
+import { viewOf } from '../engine/distractors';
+import {
+  buildErrorExercise,
+  buildQueue,
+  buildVocabExercise,
+  Card,
+  dueItems,
+  Exercise,
+  isMultipleChoice,
+  requeue,
+  ReviewMode,
+} from '../engine/session';
+import { normalizeLoose, primaryGloss } from '../engine/text';
 
-export type ReviewMode = 'all' | 'vocab_only' | 'errors_only';
-
-export type VerbFormType = 'presente' | 'passato' | 'participio';
-export type ExerciseFormat = 'typing' | 'multiple_choice';
-export type ExerciseDirection = 'target_to_native' | 'native_to_target';
-
-const COMBINATIONS: Array<{ direction: ExerciseDirection; format: ExerciseFormat }> = [
-  { direction: 'target_to_native', format: 'typing' },
-  { direction: 'target_to_native', format: 'multiple_choice' },
-  { direction: 'native_to_target', format: 'typing' },
-  { direction: 'native_to_target', format: 'multiple_choice' },
-];
-
-type ReviewSessionItem =
-  | {
-      kind: 'vocab';
-      item: VocabItem;
-      format: ExerciseFormat;
-      direction: ExerciseDirection;
-      selectedVerbForm?: {
-        formType: VerbFormType;
-        label: string;
-        targetTerm: string;
-        targetTranslation: string;
-      };
-    }
-  | { kind: 'error'; item: ExerciseError };
+export type { ReviewMode };
 
 interface MemorizationProps {
   vocabItems: VocabItem[];
@@ -46,8 +36,24 @@ interface MemorizationProps {
   onDeleteExerciseError?: (errorId: string) => void;
   onSessionComplete: (acornsEarned: number) => void;
   onBackToHome: () => void;
+  /** Tells the shell to hide the bottom bar while a session is running. */
+  onImmersiveChange?: (immersive: boolean) => void;
+  userProfile?: UserProfile;
   t?: (key: string, params?: Record<string, string | number>) => string;
 }
+
+type Phase = 'launcher' | 'preparing' | 'question' | 'feedback' | 'summary';
+type Outcome = 'right' | 'almost' | 'wrong';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ACORNS_PER_WORD = 5;
+
+function daysLabel(box: number): string {
+  const days = Math.round((LEITNER_DELAYS[box] || DAY_MS) / DAY_MS);
+  return days === 1 ? 'domani' : `tra ${days} giorni`;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export const Memorization: React.FC<MemorizationProps> = ({
   vocabItems,
@@ -58,232 +64,444 @@ export const Memorization: React.FC<MemorizationProps> = ({
   onDeleteExerciseError,
   onSessionComplete,
   onBackToHome,
-  t,
+  onImmersiveChange,
+  userProfile,
 }) => {
-  const [reviewMode, setReviewMode] = useState<ReviewMode>('all');
-  const [sessionStarted, setSessionStarted] = useState<boolean>(false);
-  const [showTanaManager, setShowTanaManager] = useState<boolean>(false);
+  const nativeLang = userProfile?.nativeLanguage || 'it';
+  const targetLang = userProfile?.activeProfileId || 'en';
+  const foreignName = (TARGET_LANGUAGES.find((l) => l.code === targetLang)?.name || 'inglese').toLowerCase();
+  const nativeName = (NATIVE_LANGUAGES.find((l) => l.code === nativeLang)?.name || 'italiano').toLowerCase();
+  const speechOk = useMemo(() => canSpeak(), []);
 
-  // Filter due items based on mode
-  const dueVocab = useMemo(() => filterDueItems(vocabItems, 20), [vocabItems]);
-  const dueErrors = useMemo(() => filterDueItems(exerciseErrors, 20), [exerciseErrors]);
+  const [phase, setPhase] = useState<Phase>('launcher');
+  const [mode, setMode] = useState<ReviewMode>('all');
+  const [size, setSize] = useState<10 | 20>(20);
+  const [showTana, setShowTana] = useState(false);
 
-  const buildVocabReviewItem = (item: VocabItem, index: number): ReviewSessionItem => {
-    const combo = COMBINATIONS[index % COMBINATIONS.length];
-    let selectedVerbForm = undefined;
+  const [queue, setQueue] = useState<Card[]>([]);
+  const [index, setIndex] = useState(0);
+  const [exercise, setExercise] = useState<Exercise | null>(null);
+  const [typed, setTyped] = useState('');
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [note, setNote] = useState('');
+  const [nextReview, setNextReview] = useState('');
 
-    if (
-      item.formeVerbali &&
-      (item.formeVerbali.presente || item.formeVerbali.passato || item.formeVerbali.participio)
-    ) {
-      const forms: Array<{ formType: VerbFormType; label: string; targetTerm: string; targetTranslation: string }> = [];
-      if (item.formeVerbali.presente) {
-        forms.push({
-          formType: 'presente',
-          label: 'Presente / Forma Base',
-          targetTerm: item.formeVerbali.presente,
-          targetTranslation: item.formeVerbali.traduzionePresente || item.translation,
-        });
-      }
-      if (item.formeVerbali.passato) {
-        forms.push({
-          formType: 'passato',
-          label: 'Passato Semplice (Simple Past)',
-          targetTerm: item.formeVerbali.passato,
-          targetTranslation: item.formeVerbali.traduzionePassato || item.translation,
-        });
-      }
-      if (item.formeVerbali.participio) {
-        forms.push({
-          formType: 'participio',
-          label: 'Participio Passato (Past Participle)',
-          targetTerm: item.formeVerbali.participio,
-          targetTranslation: item.formeVerbali.traduzioneParticipio || item.translation,
-        });
-      }
+  const [answered, setAnswered] = useState(0);
+  const [firstTryRight, setFirstTryRight] = useState(0);
+  const [missed, setMissed] = useState<Array<{ id: string; foreign: string; native: string }>>([]);
 
-      if (forms.length > 0) {
-        selectedVerbForm = forms[Math.floor(Math.random() * forms.length)];
-      }
+  // Latest data by id, so answers always update the freshest copy of a word.
+  const vocabRef = useRef<Map<string, VocabItem>>(new Map());
+  const errorsRef = useRef<Map<string, ExerciseError>>(new Map());
+  vocabRef.current = new Map(vocabItems.map((v) => [v.id, v]));
+  errorsRef.current = new Map(exerciseErrors.map((e) => [e.id, e]));
+
+  const aiTraps = useRef<Record<string, Confusable[]>>({});
+  const usedOptions = useRef<Map<string, number>>(new Map());
+  /** What the last answer changed, so "it was right" can undo it. */
+  const undo = useRef<{ card: Card; before?: VocabItem | ExerciseError; retryKey?: string } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(
+    () => () => {
+      stopSpeaking();
+      onImmersiveChange?.(false);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const now = Date.now();
+  const dueVocab = useMemo(() => dueItems(vocabItems, now), [vocabItems, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dueErrors = useMemo(() => dueItems(exerciseErrors, now), [exerciseErrors, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const withTraps = (item: VocabItem): VocabItem =>
+    item.confusables?.length || !aiTraps.current[item.id] ? item : { ...item, confusables: aiTraps.current[item.id] };
+
+  const makeExercise = (card: Card): Exercise | null => {
+    if (card.source === 'vocab') {
+      const item = vocabRef.current.get(card.itemId);
+      if (!item) return null;
+      return buildVocabExercise(card, withTraps(item), {
+        nativeLang,
+        tana: vocabItems.map((v) => viewOf(v, nativeLang)),
+        rng: Math.random,
+        usedCounts: usedOptions.current,
+        canSpeak: speechOk,
+        useBank: targetLang === 'en' && nativeLang === 'it',
+        nativeName,
+        foreignName,
+      });
     }
-
-    return {
-      kind: 'vocab',
-      item,
-      format: combo.format,
-      direction: combo.direction,
-      selectedVerbForm,
-    };
+    const err = errorsRef.current.get(card.itemId);
+    return err ? buildErrorExercise(card, err, Math.random) : null;
   };
 
-  const sessionPool: ReviewSessionItem[] = useMemo(() => {
-    if (reviewMode === 'vocab_only') {
-      return dueVocab.map((item, idx) => buildVocabReviewItem(item, idx));
+  const showCard = (cards: Card[], at: number) => {
+    let i = at;
+    let built: Exercise | null = null;
+    while (i < cards.length && !(built = makeExercise(cards[i]))) i++;
+    if (!built) {
+      finish();
+      return;
     }
-    if (reviewMode === 'errors_only') {
-      return dueErrors.map((item) => ({ kind: 'error', item }));
+    setIndex(i);
+    setExercise(built);
+    setTyped('');
+    setChosen(null);
+    setOutcome(null);
+    setNote('');
+    setNextReview('');
+    setPhase('question');
+    if (built.kind === 'listen_type' && built.speak) speak(built.speak, targetLang);
+  };
+
+  const start = async () => {
+    const cards = buildQueue({
+      vocab: vocabItems,
+      errors: exerciseErrors,
+      mode,
+      size,
+      now: Date.now(),
+      ctx: { rng: Math.random, canSpeak: speechOk, nativeLang },
+    });
+    if (!cards.length) return;
+    playSound('review');
+    onImmersiveChange?.(true);
+    setQueue(cards);
+    setAnswered(0);
+    setFirstTryRight(0);
+    setMissed([]);
+    usedOptions.current = new Map();
+    setPhase('preparing');
+
+    // One request for the whole session: wrong answers written for each word, then saved on the word.
+    const needTraps = cards
+      .filter((c) => c.source === 'vocab')
+      .map((c) => vocabRef.current.get(c.itemId))
+      .filter((v): v is VocabItem => Boolean(v && !v.confusables?.length && !aiTraps.current[v.id]));
+    if (needTraps.length) {
+      const request = fetchConfusables(
+        needTraps.map((v) => {
+          const view = viewOf(v, nativeLang);
+          return { id: v.id, term: view.foreign, translation: view.native };
+        }),
+        foreignName,
+        nativeName
+      ).then((result) => {
+        Object.entries(result).forEach(([id, traps]) => {
+          aiTraps.current[id] = traps;
+          const latest = vocabRef.current.get(id);
+          if (latest && !latest.confusables?.length) onSaveItem({ ...latest, confusables: traps });
+        });
+      });
+      await Promise.race([request, sleep(2500)]);
     }
-    // 'all': combine and shuffle
-    const vocabSessionItems = dueVocab.map((item, idx) => buildVocabReviewItem(item, idx));
-    const errorSessionItems = dueErrors.map((item) => ({ kind: 'error' as const, item }));
-    const combined: ReviewSessionItem[] = [...vocabSessionItems, ...errorSessionItems];
-    return combined.sort(() => 0.5 - Math.random()).slice(0, 20);
-  }, [reviewMode, dueVocab, dueErrors, sessionStarted]);
+    showCard(cards, 0);
+  };
 
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [userTypedAnswer, setUserTypedAnswer] = useState('');
-  const [selectedOption, setSelectedOption] = useState<string | null>(null);
-  const [vocabOptions, setVocabOptions] = useState<string[]>([]);
-  const [isLoadingOptions, setIsLoadingOptions] = useState(false);
-  const [isEvaluating, setIsEvaluating] = useState(false);
-  const [evaluation, setEvaluation] = useState<AnswerEvaluationResult | null>(null);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [isFinished, setIsFinished] = useState(false);
+  const finish = () => {
+    stopSpeaking();
+    setPhase('summary');
+    onImmersiveChange?.(false);
+    playSound('sessionComplete');
+  };
 
-  // If session has not started yet, show game-like session launcher
-  if (!sessionStarted) {
-    const totalDue = dueVocab.length + dueErrors.length;
+  // Acorns are credited once, when the summary appears.
+  const credited = useRef(false);
+  useEffect(() => {
+    if (phase === 'summary' && !credited.current) {
+      credited.current = true;
+      onSessionComplete(firstTryRight * ACORNS_PER_WORD);
+    }
+    if (phase === 'preparing') credited.current = false;
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const applySchedule = (card: Card, result: Outcome) => {
+    if (card.attempt > 0) return;
+    const stamp = Date.now();
+    if (card.source === 'vocab') {
+      const item = vocabRef.current.get(card.itemId);
+      if (!item) return;
+      undo.current = { ...(undo.current || { card }), card, before: item };
+      let box = item.box;
+      let nextReviewAt = item.nextReviewAt;
+      if (result === 'wrong') ({ box, nextReviewAt } = calculateNextReview(item.box, false));
+      else if (!card.practice) ({ box, nextReviewAt } = result === 'right' ? calculateNextReview(item.box, true) : repeatSameBox(item.box));
+      onSaveItem({
+        ...withTraps(item),
+        box,
+        nextReviewAt,
+        lastReviewedAt: stamp,
+        correctStreak: result === 'wrong' ? 0 : item.correctStreak + 1,
+        wrongCount: result === 'wrong' ? item.wrongCount + 1 : item.wrongCount,
+      });
+      setNextReview(
+        result === 'wrong'
+          ? 'La rivedi tra poco, poi torna domani.'
+          : card.practice
+          ? 'Allenamento libero: la scadenza non cambia.'
+          : result === 'almost'
+          ? `Resta nella stessa scatola, torna ${daysLabel(box)}.`
+          : `Prossimo ripasso ${daysLabel(box)}.`
+      );
+    } else if (onSaveExerciseError) {
+      const err = errorsRef.current.get(card.itemId);
+      if (!err) return;
+      undo.current = { ...(undo.current || { card }), card, before: err };
+      const { box, nextReviewAt } =
+        result === 'wrong' || !card.practice ? calculateNextReview(err.box, result !== 'wrong') : err;
+      onSaveExerciseError({
+        ...err,
+        box,
+        nextReviewAt,
+        lastReviewedAt: stamp,
+        correctStreak: result === 'wrong' ? 0 : (err.correctStreak || 0) + 1,
+        wrongCount: result === 'wrong' ? err.wrongCount + 1 : err.wrongCount,
+      });
+      setNextReview(result === 'wrong' ? 'Lo rivedi tra poco, poi torna domani.' : `Prossimo ripasso ${daysLabel(box)}.`);
+    }
+  };
+
+  const settle = (result: Outcome, message: string) => {
+    const card = queue[index];
+    undo.current = { card };
+    applySchedule(card, result);
+
+    if (card.attempt === 0) {
+      setAnswered((n) => n + 1);
+      if (result !== 'wrong') setFirstTryRight((n) => n + 1);
+    }
+    if (result === 'wrong') {
+      if (card.attempt === 0 && card.source === 'vocab') {
+        const item = vocabRef.current.get(card.itemId);
+        if (item) {
+          const view = viewOf(item, nativeLang);
+          setMissed((list) => (list.some((m) => m.id === item.id) ? list : [...list, { id: item.id, foreign: view.foreign, native: view.native }]));
+        }
+      }
+      if (card.attempt < 2) {
+        const next = requeue(queue, index, card);
+        undo.current.retryKey = next.find((c, i) => i > index && c.itemId === card.itemId && c.attempt === card.attempt + 1)?.key;
+        setQueue(next);
+      }
+    }
+
+    playSound(result === 'wrong' ? 'review' : 'correct');
+    setOutcome(result);
+    setNote(message);
+    setPhase('feedback');
+  };
+
+  const answerChoice = (option: string) => {
+    if (!exercise || phase !== 'question') return;
+    setChosen(option);
+    if (sameAnswer(option, exercise.answer)) settle('right', '');
+    else settle('wrong', exercise.optionNotes?.[option] || '');
+  };
+
+  const answerTyped = async () => {
+    if (!exercise || phase !== 'question' || checking || !typed.trim()) return;
+    const grade = gradeTyped(typed, exercise.accepted, exercise.openEnded);
+
+    if (grade.verdict === 'correct') {
+      // In a gap the base form is understood but the sentence needs the inflected one.
+      const needsInflection =
+        exercise.kind === 'cloze_type' && normalizeLoose(grade.closest) !== normalizeLoose(exercise.answer);
+      if (needsInflection) settle('almost', `La parola è quella, ma nella frase va scritta \u201C${exercise.answer}\u201D.`);
+      else settle('right', '');
+      return;
+    }
+    if (grade.verdict === 'typo') {
+      if (exercise.strictSpelling) settle('almost', `Hai scritto \u201C${typed.trim()}\u201D. Si scrive \u201C${grade.closest}\u201D.`);
+      else settle('right', `Occhio alla battitura: \u201C${grade.closest}\u201D.`);
+      return;
+    }
+    if (grade.verdict === 'unsure') {
+      // A different word that may still be a valid translation: ask for a second opinion.
+      setChecking(true);
+      try {
+        const card = queue[index];
+        const item = vocabRef.current.get(card.itemId);
+        const verdict = await evaluateUserAnswer(exercise.prompt, exercise.answer, typed, item?.synonyms || []);
+        if (verdict.corretto) settle('right', `\u201C${typed.trim()}\u201D va bene. In tana è salvata come \u201C${primaryGloss(exercise.answer)}\u201D.`);
+        else settle('wrong', '');
+      } finally {
+        setChecking(false);
+      }
+      return;
+    }
+    settle('wrong', '');
+  };
+
+  const dontKnow = () => {
+    if (phase !== 'question' || checking) return;
+    settle('wrong', '');
+  };
+
+  /** The learner says the marked-wrong answer was acceptable: undo the demotion and count it. */
+  const itWasRight = () => {
+    const last = undo.current;
+    if (!last || outcome !== 'wrong') return;
+    if (last.card.attempt === 0 && last.before) {
+      if (last.card.source === 'vocab') {
+        const before = last.before as VocabItem;
+        const { box, nextReviewAt } = last.card.practice ? before : calculateNextReview(before.box, true);
+        onSaveItem({ ...withTraps(before), box, nextReviewAt, lastReviewedAt: Date.now(), correctStreak: before.correctStreak + 1 });
+        setNextReview(last.card.practice ? 'Allenamento libero: la scadenza non cambia.' : `Prossimo ripasso ${daysLabel(box)}.`);
+        setMissed((list) => list.filter((m) => m.id !== before.id));
+      } else if (onSaveExerciseError) {
+        const before = last.before as ExerciseError;
+        const { box, nextReviewAt } = calculateNextReview(before.box, true);
+        onSaveExerciseError({ ...before, box, nextReviewAt, lastReviewedAt: Date.now(), correctStreak: (before.correctStreak || 0) + 1 });
+        setNextReview(`Prossimo ripasso ${daysLabel(box)}.`);
+      }
+      setFirstTryRight((n) => n + 1);
+    }
+    if (last.retryKey) setQueue((q) => q.filter((c) => c.key !== last.retryKey));
+    undo.current = null;
+    setOutcome('right');
+    setNote('Segnata come giusta.');
+  };
+
+  const goNext = () => {
+    stopSpeaking();
+    if (index + 1 < queue.length) showCard(queue, index + 1);
+    else finish();
+  };
+
+  const leave = () => {
+    stopSpeaking();
+    onImmersiveChange?.(false);
+    setPhase('launcher');
+  };
+
+  // Enter moves on from the feedback sheet.
+  useEffect(() => {
+    if (phase !== 'feedback') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && !e.repeat) {
+        e.preventDefault();
+        goNext();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (phase === 'question' && exercise && !isMultipleChoice(exercise.kind)) inputRef.current?.focus({ preventScroll: true });
+  }, [phase, exercise]);
+
+  /* ---------- Launcher ---------- */
+
+  if (phase === 'launcher') {
+    const practiceCount = Math.min(size, vocabItems.length);
+    const modes: Array<{ id: ReviewMode; title: string; note: string; count: number }> = [
+      { id: 'all', title: 'Tutto quello che scade oggi', note: 'Parole ed errori insieme', count: dueVocab.length + dueErrors.length },
+      { id: 'vocab_only', title: 'Solo parole', note: 'Dalla tua tana', count: dueVocab.length },
+      { id: 'errors_only', title: 'Solo errori', note: 'Quelli fatti in grammatica, letture e test', count: dueErrors.length },
+      { id: 'practice', title: 'Allenamento libero', note: 'Le parole più deboli, senza spostare le scadenze', count: practiceCount },
+    ];
+    const selected = modes.find((m) => m.id === mode)!;
+    const sessionCount = Math.min(selected.count, size);
+    const nothingDue = dueVocab.length + dueErrors.length === 0;
 
     return (
-      <div className="min-h-[80vh] flex flex-col items-center justify-center p-4 sm:p-6 max-w-xl mx-auto space-y-6 text-[#F2E8D5] animate-fade-in">
-        {/* Top Exit */}
-        <div className="w-full flex items-center justify-between pb-2">
+      <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-44">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold">Ripasso</h1>
           <button
             type="button"
-            onClick={onBackToHome}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2B2622] border border-[#6B7C4F]/30 text-[#859966] hover:text-[#F2E8D5] font-display text-xs font-bold transition-all cursor-pointer shadow-sm"
+            onClick={() => setShowTana(true)}
+            className="flex items-center gap-1.5 h-10 px-3 rounded-full border border-edge bg-surface text-sm font-bold cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Indietro</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowTanaManager(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2B2622] border border-[#6B7C4F]/30 text-[#F2E8D5]/80 hover:text-[#F2E8D5] font-display text-xs font-bold transition-all cursor-pointer shadow-sm"
-          >
-            <span>📚 Gestisci Tana</span>
+            <List className="w-4 h-4" />
+            Le mie parole
           </button>
         </div>
 
-        <Mascot
-          pose={totalDue > 0 ? 'reading' : 'happy'}
-          size={130}
-          speechBubble={
-            totalDue > 0
-              ? `Pronto per il ripasso? Abbiamo ${totalDue} elementi in scadenza oggi!`
-              : 'Tana in perfetto ordine! Nessun ripasso urgente oggi.'
-          }
-        />
+        <div className="flex items-center gap-3.5 mt-5">
+          <Mascot pose={nothingDue ? 'happy' : 'reading'} size={72} disableEntrance />
+          <p className="text-base leading-snug">
+            {vocabItems.length === 0 && exerciseErrors.length === 0
+              ? 'La tana è vuota. Aggiungi qualche parola e torno a interrogarti.'
+              : nothingDue
+              ? 'Oggi non scade niente. Se vuoi, ti alleno sulle parole più deboli.'
+              : 'Più conosci una parola, più te la faccio sudare: prima scegli, poi completi, poi la scrivi tu.'}
+          </p>
+        </div>
 
-        {/* Mode Selector */}
-        <div className="w-full space-y-3">
-          <div className="text-center space-y-1">
-            <h2 className="text-2xl sm:text-3xl font-black font-display text-[#F2E8D5] tracking-tight">
-              Ripasso Leitner 🗃️
-            </h2>
-            <p className="text-xs sm:text-sm text-[#F2E8D5]/70 font-medium">
-              Scegli cosa vuoi ripassare oggi nella tua sessione
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={() => setReviewMode('all')}
-              className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center text-center gap-1.5 cursor-pointer ${
-                reviewMode === 'all'
-                  ? 'border-[#E8802F] bg-[#E8802F]/20 text-[#F2E8D5] shadow-md scale-[1.02]'
-                  : 'border-[#6B7C4F]/30 bg-[#2B2622] text-[#F2E8D5]/70 hover:border-[#6B7C4F]'
-              }`}
-            >
-              <span className="text-2xl">⚡</span>
-              <span className="font-extrabold font-display text-sm">Tutto insieme</span>
-              <span className="text-[11px] font-bold text-[#859966]">
-                {dueVocab.length + dueErrors.length} elementi
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setReviewMode('vocab_only')}
-              className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center text-center gap-1.5 cursor-pointer ${
-                reviewMode === 'vocab_only'
-                  ? 'border-[#6B7C4F] bg-[#6B7C4F]/25 text-[#F2E8D5] shadow-md scale-[1.02]'
-                  : 'border-[#6B7C4F]/30 bg-[#2B2622] text-[#F2E8D5]/70 hover:border-[#6B7C4F]'
-              }`}
-            >
-              <span className="text-2xl">📖</span>
-              <span className="font-extrabold font-display text-sm">Solo Vocaboli</span>
-              <span className="text-[11px] font-bold text-[#859966]">
-                {dueVocab.length} in scadenza
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setReviewMode('errors_only')}
-              className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center text-center gap-1.5 cursor-pointer ${
-                reviewMode === 'errors_only'
-                  ? 'border-purple-500 bg-purple-500/20 text-[#F2E8D5] shadow-md scale-[1.02]'
-                  : 'border-[#6B7C4F]/30 bg-[#2B2622] text-[#F2E8D5]/70 hover:border-[#6B7C4F]'
-              }`}
-            >
-              <span className="text-2xl">🎯</span>
-              <span className="font-extrabold font-display text-sm">Errori Esercizio</span>
-              <span className="text-[11px] font-bold text-[#859966]">
-                {dueErrors.length} da rivedere
-              </span>
-            </button>
-          </div>
-
-          <div className="pt-3">
-            {sessionPool.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setCurrentIndex(0);
-                  setCorrectCount(0);
-                  setIsFinished(false);
-                  setEvaluation(null);
-                  setSessionStarted(true);
-                  playSound('review');
-                }}
-                className="btn-zucca w-full py-4 text-base shadow-xl flex items-center justify-center gap-2 cursor-pointer font-black"
-              >
-                <span>Avvia Sessione di Ripasso</span>
-                <span className="text-sm px-2 py-0.5 bg-black/20 rounded-full font-bold">
-                  ({sessionPool.length})
-                </span>
-                <span>⚡</span>
-              </button>
-            ) : (
-              <div className="text-center p-4 bg-[#2B2622] rounded-2xl border border-[#6B7C4F]/30 space-y-2">
-                <p className="text-xs text-[#859966] font-bold">
-                  Nessun elemento da ripassare in questa modalità!
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowTanaManager(true)}
-                  className="text-xs font-bold text-[#E8802F] hover:underline cursor-pointer"
+        <fieldset className="mt-6">
+          <legend className="text-sm font-bold text-muted mb-2">Cosa ripassiamo</legend>
+          <div className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card">
+            {modes.map((m) => {
+              const active = m.id === mode;
+              return (
+                <label
+                  key={m.id}
+                  className={`flex items-center gap-3 px-4 py-3.5 cursor-pointer ${m.count === 0 ? 'opacity-50' : ''} ${active ? 'bg-primary/8' : ''}`}
                 >
-                  Apri la Tana per vedere tutti gli elementi salvati →
-                </button>
-              </div>
-            )}
+                  <input
+                    type="radio"
+                    name="review-mode"
+                    className="sr-only"
+                    checked={active}
+                    onChange={() => setMode(m.id)}
+                  />
+                  <span
+                    className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center ${active ? 'border-primary' : 'border-line/50'}`}
+                    aria-hidden="true"
+                  >
+                    {active && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-bold leading-tight">{m.title}</span>
+                    <span className="block text-sm text-muted mt-0.5">{m.note}</span>
+                  </span>
+                  <span className="text-lg font-bold tabular-nums">{m.count}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <fieldset className="mt-5">
+          <legend className="text-sm font-bold text-muted mb-2">Quante domande</legend>
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-ink/6">
+            {([10, 20] as const).map((n) => (
+              <label
+                key={n}
+                className={`h-11 rounded-xl flex items-center justify-center font-bold cursor-pointer transition-colors ${
+                  size === n ? 'bg-surface shadow-card text-ink' : 'text-muted'
+                }`}
+              >
+                <input type="radio" name="review-size" className="sr-only" checked={size === n} onChange={() => setSize(n)} />
+                {n === 10 ? 'Breve, 10' : 'Completa, 20'}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="fixed bottom-16 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)] pointer-events-none">
+          <div className="max-w-xl mx-auto px-5 pb-3 pt-6 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
+            <button type="button" onClick={start} disabled={sessionCount === 0} className="btn-zucca w-full text-base">
+              {sessionCount === 0 ? 'Niente da ripassare qui' : `Inizia, ${sessionCount} ${sessionCount === 1 ? 'domanda' : 'domande'}`}
+            </button>
           </div>
         </div>
 
-        {/* Tana Manager Modal */}
-        {showTanaManager && (
-          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto flex items-center justify-center animate-fade-in">
-            <div className="w-full max-w-3xl">
+        {showTana && (
+          <div className="fixed inset-0 z-50 bg-black/60 p-3 overflow-y-auto flex items-start justify-center animate-fade-in">
+            <div className="w-full max-w-3xl my-auto">
               <TanaManager
                 vocabItems={vocabItems}
                 exerciseErrors={exerciseErrors}
                 onDeleteItem={onDeleteItem}
                 onDeleteExerciseError={onDeleteExerciseError}
-                onClose={() => setShowTanaManager(false)}
+                onClose={() => setShowTana(false)}
               />
             </div>
           </div>
@@ -292,525 +510,330 @@ export const Memorization: React.FC<MemorizationProps> = ({
     );
   }
 
-  // Active review item
-  const currentSessionItem = sessionPool[currentIndex];
+  /* ---------- Summary ---------- */
 
-  if (!currentSessionItem || isFinished) {
-    const totalEarned = correctCount * 5;
+  if (phase === 'summary') {
+    const stillDue = dueVocab.length + dueErrors.length;
+    const perfect = answered > 0 && firstTryRight === answered;
     return (
-      <div className="min-h-[80vh] flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto space-y-6 animate-fade-in text-[#F2E8D5]">
-        <Mascot pose="happy" size={150} speechBubble="Grandioso! Sessione di ripasso completata con successo!" />
-
-        <div className="bg-[#2B2622] rounded-3xl p-6 shadow-xl border-2 border-[#6B7C4F]/40 space-y-4 w-full">
-          <h2 className="text-2xl font-black font-display text-[#F2E8D5]">Sessione Completata! 🎉</h2>
-
-          <div className="grid grid-cols-2 gap-3 py-2">
-            <div className="bg-[#1A1512] p-4 rounded-2xl border border-[#6B7C4F]/30">
-              <div className="text-2xl font-black font-display text-[#859966]">
-                {correctCount} / {sessionPool.length}
-              </div>
-              <div className="text-xs text-[#F2E8D5]/70 font-medium mt-1">Risposte corrette</div>
-            </div>
-
-            <div className="bg-[#1A1512] p-4 rounded-2xl border border-[#E8802F]/30">
-              <div className="text-2xl font-black font-display text-[#E8802F]">
-                +{totalEarned} 🌰
-              </div>
-              <div className="text-xs text-[#F2E8D5]/70 font-medium mt-1">Ghiande guadagnate</div>
-            </div>
-          </div>
-
-          <p className="text-xs text-[#F2E8D5]/75 leading-relaxed">
-            Ogni ripasso rafforza le tue sinapsi e sposta i contenuti nei box Leitner più avanzati!
+      <div className="max-w-xl mx-auto pb-28">
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+          <Mascot pose={perfect ? 'happy' : 'greeting'} size={150} variant="blend" className="mx-auto" />
+          <h1 className="text-[1.75rem] leading-tight font-bold mt-1">{perfect ? 'Nemmeno un errore' : 'Sessione finita'}</h1>
+          <p className="opacity-75 mt-1">
+            {firstTryRight} su {answered} al primo colpo, {firstTryRight * ACORNS_PER_WORD} ghiande in più.
           </p>
-        </div>
+        </header>
 
-        <button
-          type="button"
-          onClick={onBackToHome}
-          className="w-full py-4 rounded-2xl bg-[#E8802F] text-[#1A1512] font-black font-display text-base shadow-lg hover:bg-[#E8802F]/90 active:scale-98 transition-all cursor-pointer"
-        >
-          Continua 🏠
-        </button>
+        <div className="px-5 mt-6 space-y-6">
+          {missed.length > 0 && (
+            <section>
+              <h2 className="text-lg font-bold mb-2">Da tenere d'occhio</h2>
+              <ul className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card">
+                {missed.map((m) => (
+                  <li key={m.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-word text-lg font-semibold leading-tight">{m.foreign}</span>
+                      <span className="block text-sm text-muted">{m.native}</span>
+                    </span>
+                    {speechOk && (
+                      <button
+                        type="button"
+                        onClick={() => speak(m.foreign, targetLang)}
+                        className="shrink-0 w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer"
+                        aria-label={`Ascolta ${m.foreign}`}
+                      >
+                        <Volume2 className="w-5 h-5" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-sm text-muted mt-2">Sono tornate nella prima scatola: le rivedi domani.</p>
+            </section>
+          )}
+
+          <div className="space-y-2.5">
+            {stillDue > 0 && (
+              <button type="button" onClick={() => setPhase('launcher')} className="btn-zucca w-full text-base">
+                Altro giro, ne restano {stillDue}
+              </button>
+            )}
+            <button type="button" onClick={onBackToHome} className={`${stillDue > 0 ? 'btn-secondary' : 'btn-zucca'} w-full text-base`}>
+              Torna a oggi
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
 
-  // Handle Item Details
-  const isVocab = currentSessionItem.kind === 'vocab';
-  const vocab = isVocab ? currentSessionItem.item : null;
-  const error = !isVocab ? currentSessionItem.item : null;
-  const selectedVerbForm = isVocab ? currentSessionItem.selectedVerbForm : undefined;
-  const isTargetToNative = isVocab ? currentSessionItem.direction === 'target_to_native' : true;
-  const isMultipleChoice = isVocab
-    ? currentSessionItem.format === 'multiple_choice'
-    : Boolean(error?.opzioni && error.opzioni.length >= 2);
+  /* ---------- Preparing ---------- */
 
-  let promptText = '';
-  let targetAnswer = '';
-  let exampleText = '';
-  let promptDirectionLabel = '';
-
-  if (isVocab && vocab) {
-    if (selectedVerbForm) {
-      if (isTargetToNative) {
-        promptText = selectedVerbForm.targetTerm;
-        targetAnswer = selectedVerbForm.targetTranslation;
-        promptDirectionLabel = `Verbo (${selectedVerbForm.label}) ➔ Traduci in italiano`;
-      } else {
-        promptText = `${selectedVerbForm.targetTranslation} (${selectedVerbForm.label})`;
-        targetAnswer = selectedVerbForm.targetTerm;
-        promptDirectionLabel = `Verbo (${selectedVerbForm.label}) ➔ Traduci in lingua`;
-      }
-      exampleText = vocab.exampleSource || '';
-    } else {
-      if (isTargetToNative) {
-        promptText = vocab.term;
-        targetAnswer = vocab.translation;
-        promptDirectionLabel = 'Traduci in italiano';
-      } else {
-        promptText = vocab.translation;
-        targetAnswer = vocab.term;
-        promptDirectionLabel = 'Traduci in lingua originale';
-      }
-      exampleText = isTargetToNative ? vocab.exampleSource : vocab.exampleTranslation;
-    }
-  } else if (error) {
-    promptText = error.domanda;
-    targetAnswer = error.rispostaCorretta;
-    exampleText = error.spiegazione;
-    promptDirectionLabel = `Errore Esercizio • ${error.argomentoRiferimento}`;
+  if (phase === 'preparing' || !exercise) {
+    return (
+      <div className="min-h-dvh flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <Mascot pose="digging" size={120} />
+        <p className="font-bold">Preparo le domande…</p>
+      </div>
+    );
   }
 
-  // Load options for multiple choice dynamically using plausible distractors
-  useEffect(() => {
-    let isMounted = true;
-    setUserTypedAnswer('');
-    setSelectedOption(null);
-    setEvaluation(null);
+  /* ---------- Question and feedback ---------- */
 
-    if (!sessionStarted || !currentSessionItem) {
-      setVocabOptions([]);
-      setIsLoadingOptions(false);
-      return;
-    }
+  const card = queue[index];
+  const item = card.source === 'vocab' ? vocabRef.current.get(card.itemId) : undefined;
+  const view = item ? viewOf(item, nativeLang) : null;
+  const locked = phase === 'feedback';
+  const multiple = isMultipleChoice(exercise.kind);
+  const foreignOptions = exercise.kind === 'choose_word' || exercise.kind === 'cloze_choice';
+  const promptSize =
+    exercise.prompt.length <= 14 ? 'text-[2.5rem]' : exercise.prompt.length <= 30 ? 'text-3xl' : 'text-xl';
 
-    if (currentSessionItem.kind === 'vocab' && currentSessionItem.format === 'multiple_choice') {
-      setIsLoadingOptions(true);
-      const isT2N = currentSessionItem.direction === 'target_to_native';
-      const fallbackPool = vocabItems.map((v) => (isT2N ? v.translation : v.term));
+  const sheetTone =
+    outcome === 'right'
+      ? 'bg-ok-soft text-ok-ink'
+      : outcome === 'almost'
+      ? 'bg-reward-soft text-reward-ink'
+      : 'bg-bad-soft text-bad-ink';
 
-      generatePlausibleVocabOptions(promptText, targetAnswer, fallbackPool)
-        .then((opts) => {
-          if (isMounted) {
-            setVocabOptions(opts);
-            setIsLoadingOptions(false);
-          }
-        })
-        .catch(() => {
-          if (isMounted) {
-            setIsLoadingOptions(false);
-          }
-        });
-    } else {
-      setVocabOptions([]);
-      setIsLoadingOptions(false);
-    }
+  const errorNote = !view && card.source === 'error' ? errorsRef.current.get(card.itemId)?.spiegazione : '';
 
-    return () => {
-      isMounted = false;
-    };
-  }, [currentIndex, sessionStarted, currentSessionItem?.kind, promptText, targetAnswer]);
+  // What was right, why the chosen one was wrong, and when the word comes back.
+  const feedbackPanel = outcome && (
+    <div role="status" className={`rounded-2xl p-4 animate-rise ${sheetTone}`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-xl font-bold">{outcome === 'right' ? 'Giusto' : outcome === 'almost' ? 'Quasi' : 'Non ancora'}</h2>
+        {view && speechOk && (
+          <button
+            type="button"
+            onClick={() => speak(view.foreign, targetLang)}
+            className="w-10 h-10 -my-1 rounded-full bg-surface/70 flex items-center justify-center cursor-pointer"
+            aria-label="Ascolta la parola"
+          >
+            <Volume2 className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+      <div className="mt-1 text-ink">
+        {view ? (
+          <p className="leading-snug">
+            <span className="font-word text-xl font-semibold">{view.foreign}</span>
+            <span className="text-muted"> = </span>
+            <span className="font-medium">{view.native}</span>
+          </p>
+        ) : (
+          <p className="font-medium leading-snug">Risposta: {exercise.answer}</p>
+        )}
+        {exercise.kind === 'verb_form' && item?.formeVerbali && (
+          <p className="font-word mt-1">
+            {[item.formeVerbali.presente, item.formeVerbali.passato, item.formeVerbali.participio].filter(Boolean).join(', ')}
+          </p>
+        )}
+        {note && <p className="text-sm mt-1.5">{note}</p>}
+        {view?.exampleForeign && !exercise.sentence && (
+          <p className="text-sm text-muted mt-1.5 font-word italic">{view.exampleForeign}</p>
+        )}
+        {errorNote && <p className="text-sm text-muted mt-1.5">{errorNote}</p>}
+        {nextReview && <p className="text-sm text-muted mt-1.5">{nextReview}</p>}
+      </div>
+    </div>
+  );
 
-  const displayedOptions = useMemo(() => {
-    if (!isVocab && error?.opzioni && error.opzioni.length > 1) {
-      return [...error.opzioni];
-    }
-    if (isVocab && isMultipleChoice) {
-      return vocabOptions;
-    }
-    return [];
-  }, [isVocab, isMultipleChoice, vocabOptions, error]);
-
-  const hasOptions = displayedOptions.length >= 2;
-
-  const handleSubmit = async (answerToCheck?: string) => {
-    const answer = answerToCheck !== undefined ? answerToCheck : userTypedAnswer;
-    if (!answer.trim() || isEvaluating) return;
-
-    setIsEvaluating(true);
-    try {
-      let isCorrect = false;
-      let feedbackExplanation = '';
-
-      if (isVocab) {
-        if (isMultipleChoice) {
-          isCorrect = answer.trim().toLowerCase() === targetAnswer.trim().toLowerCase();
-          feedbackExplanation = isCorrect
-            ? `Esatto! "${promptText}" corrisponde a "${targetAnswer}".`
-            : `Non esattamente. "${promptText}" corrisponde a "${targetAnswer}".`;
-        } else {
-          const result = await evaluateUserAnswer(
-            promptText,
-            targetAnswer,
-            answer,
-            isTargetToNative ? (vocab?.synonyms || []) : []
-          );
-          isCorrect = result.corretto;
-          feedbackExplanation = result.spiegazione;
-        }
-      } else {
-        // Direct or normalized match for exercise error
-        isCorrect = answer.trim().toLowerCase() === targetAnswer.trim().toLowerCase();
-        feedbackExplanation = isCorrect
-          ? 'Esatto! Hai corretto l\'errore con precisione.'
-          : error?.spiegazione || `La risposta corretta è "${targetAnswer}".`;
-      }
-
-      setEvaluation({
-        corretto: isCorrect,
-        spiegazione: feedbackExplanation,
-      });
-
-      if (isCorrect) {
-        playSound('correct');
-        setCorrectCount((prev) => prev + 1);
-      } else {
-        playSound('review');
-      }
-
-      // Update Leitner stats
-      if (isVocab && vocab) {
-        const { box, nextReviewAt, correctStreakChange } = calculateNextReview(vocab.box, isCorrect);
-        const updatedVocab: VocabItem = {
-          ...vocab,
-          box,
-          nextReviewAt,
-          lastReviewedAt: Date.now(),
-          correctStreak: Math.max(0, vocab.correctStreak + correctStreakChange),
-          wrongCount: isCorrect ? vocab.wrongCount : vocab.wrongCount + 1,
-        };
-        onSaveItem(updatedVocab);
-      } else if (!isVocab && error && onSaveExerciseError) {
-        const { box, nextReviewAt, correctStreakChange } = calculateNextReview(error.box, isCorrect);
-        const updatedError: ExerciseError = {
-          ...error,
-          box,
-          nextReviewAt,
-          lastReviewedAt: Date.now(),
-          correctStreak: Math.max(0, (error.correctStreak || 0) + correctStreakChange),
-          wrongCount: isCorrect ? error.wrongCount : error.wrongCount + 1,
-        };
-        onSaveExerciseError(updatedError);
-      }
-    } catch (e) {
-      console.error('Error evaluating answer:', e);
-    } finally {
-      setIsEvaluating(false);
-    }
-  };
-
-  const handleDontKnow = async () => {
-    if (isEvaluating) return;
-    setIsEvaluating(true);
-    try {
-      playSound('review');
-      setEvaluation({
-        corretto: false,
-        spiegazione: `Nessun problema! "${promptText}" ➔ "${targetAnswer}". Verrà riproposto nel prossimo ripasso per fissarlo bene.`,
-      });
-
-      if (isVocab && vocab) {
-        const { box, nextReviewAt } = calculateNextReview(vocab.box, false);
-        const updatedVocab: VocabItem = {
-          ...vocab,
-          box,
-          nextReviewAt,
-          lastReviewedAt: Date.now(),
-          correctStreak: 0,
-          wrongCount: vocab.wrongCount + 1,
-        };
-        onSaveItem(updatedVocab);
-      } else if (!isVocab && error && onSaveExerciseError) {
-        const { box, nextReviewAt } = calculateNextReview(error.box, false);
-        const updatedError: ExerciseError = {
-          ...error,
-          box,
-          nextReviewAt,
-          lastReviewedAt: Date.now(),
-          correctStreak: 0,
-          wrongCount: error.wrongCount + 1,
-        };
-        onSaveExerciseError(updatedError);
-      }
-    } finally {
-      setIsEvaluating(false);
-    }
-  };
-
-  const handleNextItem = () => {
-    setEvaluation(null);
-    setUserTypedAnswer('');
-    setSelectedOption(null);
-
-    if (currentIndex + 1 < sessionPool.length) {
-      setCurrentIndex((prev) => prev + 1);
-    } else {
-      setIsFinished(true);
-      playSound('sessionComplete');
-      const acornsEarned = (correctCount + (evaluation?.corretto ? 1 : 0)) * 5;
-      onSessionComplete(acornsEarned);
-    }
-  };
+  const actions = outcome && (
+    <div className="flex items-center gap-2.5">
+      {outcome === 'wrong' && (
+        <button type="button" onClick={itWasRight} className="btn-secondary h-12 min-h-0 py-0 text-sm">
+          Era giusta
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={goNext}
+        autoFocus
+        className={`flex-1 h-12 rounded-2xl text-base font-bold cursor-pointer ${
+          outcome === 'right' ? 'bg-ok text-white' : outcome === 'almost' ? 'bg-reward text-on-reward' : 'bg-bad text-white'
+        }`}
+      >
+        Continua
+      </button>
+    </div>
+  );
 
   return (
-    <div className="p-4 sm:p-6 max-w-2xl mx-auto space-y-5 pb-28 text-[#F2E8D5] animate-fade-in">
-      {/* Top Header & Progress */}
-      <div className="flex items-center justify-between bg-[#2B2622] p-3 px-4 rounded-2xl border border-[#6B7C4F]/30 shadow-md">
+    <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
+      {/* Progress: the tail grows as you go */}
+      <div className="flex items-center gap-3 h-12">
         <button
           type="button"
-          onClick={() => setSessionStarted(false)}
-          className="text-xs font-bold text-[#859966] hover:text-[#F2E8D5] font-display flex items-center gap-1.5 cursor-pointer transition-colors"
+          onClick={leave}
+          className="shrink-0 w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+          aria-label="Esci dal ripasso"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Esci</span>
+          <X className="w-6 h-6" />
         </button>
-
-        <div className="flex-1 max-w-xs mx-3 bg-[#1A1512] h-2.5 rounded-full overflow-hidden border border-[#6B7C4F]/30">
-          <div
-            className="bg-[#6B7C4F] h-full transition-all duration-300 rounded-full"
-            style={{ width: `${((currentIndex + 1) / sessionPool.length) * 100}%` }}
-          />
-        </div>
-
-        <span className="text-xs font-black font-display text-[#F2E8D5]/80">
-          {currentIndex + 1} / {sessionPool.length}
+        <TailProgress value={index / queue.length} className="flex-1" label="Avanzamento della sessione" />
+        <span className="shrink-0 text-sm font-bold tabular-nums text-muted">
+          {index + 1}/{queue.length}
         </span>
       </div>
 
-      {/* Mascot Feedback / Thinking Display */}
-      <div className="flex justify-center my-1">
-        {evaluation ? (
-          <Mascot
-            pose={evaluation.corretto ? 'happy' : 'digging'}
-            size={120}
-            speechBubble={evaluation.spiegazione}
-          />
-        ) : (
-          <Mascot
-            pose="thinking"
-            size={105}
-            speechBubble={
-              isVocab
-                ? `Come tradurresti "${promptText}"?`
-                : `Completa o rispondi all'esercizio!`
-            }
-          />
-        )}
-      </div>
+      <div key={card.key} className="flex-1 flex flex-col pt-6 pb-[max(env(safe-area-inset-bottom),1.25rem)] animate-fade-in">
+        <p className="text-sm font-bold text-muted">
+          {card.attempt > 0 ? 'Riproviamo. ' : ''}
+          {exercise.instruction}
+        </p>
 
-      {/* Main Review Card - High Contrast Game Layout */}
-      <div className="bg-[#2B2622] rounded-3xl p-5 sm:p-6 border-2 border-[#6B7C4F]/35 shadow-xl text-center space-y-4 relative">
-        {isVocab && vocab && (
-          <div className="absolute top-4 right-4">
-            <button
-              type="button"
-              onClick={() => {
-                const isStarred = vocabItems.some((v) => v.id === vocab.id);
-                if (isStarred) {
-                  onDeleteItem(vocab.id);
-                } else {
-                  playSound('acorn');
-                  onSaveItem(vocab);
-                }
-              }}
-              className="p-2 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-[#E8802F] hover:bg-[#E8802F] hover:text-[#1A1512] transition-colors cursor-pointer"
-              title="Salva parola nella Tana"
-            >
-              <Star className="w-4 h-4 fill-current" />
-            </button>
-          </div>
-        )}
-
-        <div className="flex items-center justify-center gap-2 flex-wrap">
-          <span className="badge-leaf bg-[#C99A3D] text-[#1A1512] font-black">
-            Box Leitner {isVocab ? vocab!.box : error!.box}
-          </span>
-          <span className="text-[11px] font-bold text-[#859966] bg-[#6B7C4F]/20 border border-[#6B7C4F]/40 px-2.5 py-0.5 rounded-full font-display">
-            {isVocab
-              ? isTargetToNative ? '🇬🇧 ➔ 🇮🇹 Italiano' : '🇮🇹 ➔ 🇬🇧 Originale'
-              : `Errore • ${error!.argomentoRiferimento}`}
-          </span>
-          <span className="text-[11px] font-bold text-[#E8802F] bg-[#E8802F]/15 border border-[#E8802F]/30 px-2.5 py-0.5 rounded-full font-display flex items-center gap-1">
-            {isMultipleChoice ? (
-              <>
-                <CheckSquare className="w-3 h-3" />
-                <span>Scelta multipla</span>
-              </>
-            ) : (
-              <>
-                <PenTool className="w-3 h-3" />
-                <span>Formato libero</span>
-              </>
-            )}
-          </span>
-        </div>
-
-        <div>
-          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#859966] font-display">
-            {isVocab ? promptDirectionLabel : 'Domanda / Esercizio'}
-          </span>
-          <h3 className="text-2xl sm:text-3xl font-black font-display text-[#F2E8D5] mt-1 tracking-tight leading-snug">
-            {promptText}
-          </h3>
-        </div>
-
-        {exampleText && (
-          <p className="text-xs sm:text-sm text-[#F2E8D5]/80 italic border-t border-[#6B7C4F]/25 pt-3 mt-2">
-            "{exampleText}"
-          </p>
-        )}
-      </div>
-
-      {/* Interaction Controls */}
-      {!evaluation ? (
-        <div className="space-y-3">
-          {hasOptions ? (
-            <div className="space-y-3">
-              {isLoadingOptions ? (
-                <div className="p-8 text-center bg-[#1A1512] rounded-2xl border border-[#6B7C4F]/30 text-[#859966] font-bold text-sm animate-pulse">
-                  Caricamento opzioni plausibili...
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {displayedOptions.map((opt, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setSelectedOption(opt)}
-                      disabled={isEvaluating}
-                      className={`p-4 rounded-2xl text-left font-bold font-display text-sm border-2 transition-all flex items-center justify-between cursor-pointer ${
-                        selectedOption === opt
-                          ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-                          : 'bg-[#1A1512] border-[#6B7C4F]/30 hover:border-[#E8802F] text-[#F2E8D5]'
-                      }`}
-                    >
-                      <span className="pr-2">{opt}</span>
-                      <span className={`text-xs font-display font-extrabold shrink-0 ${selectedOption === opt ? 'text-[#E8802F]' : 'text-[#859966]'}`}>
-                        {selectedOption === opt ? '✓ Selezionato' : 'Scegli'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
+        {/* Prompt */}
+        <div className="mt-3">
+          {exercise.kind === 'listen_type' ? (
+            <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => selectedOption && handleSubmit(selectedOption)}
-                disabled={!selectedOption || isEvaluating || isLoadingOptions}
-                className="btn-zucca w-full py-4 text-base disabled:opacity-40 cursor-pointer font-black shadow-md"
+                onClick={() => speak(exercise.speak || '', targetLang)}
+                className="w-20 h-20 rounded-full bg-primary text-on-primary flex items-center justify-center cursor-pointer active:scale-95 transition-transform shadow-[0_4px_0_var(--primary-deep)]"
+                aria-label="Riascolta"
               >
-                {isEvaluating ? 'Verifico...' : 'Conferma risposta ⚡'}
+                <Ear className="w-9 h-9" />
               </button>
+              <button
+                type="button"
+                onClick={() => speak(exercise.speak || '', targetLang, { rate: 0.6 })}
+                className="h-12 px-4 rounded-full border border-edge bg-surface flex items-center gap-2 font-bold text-sm cursor-pointer"
+              >
+                <Turtle className="w-5 h-5" />
+                Lento
+              </button>
+            </div>
+          ) : exercise.sentence ? (
+            <div>
+              <p className="font-word text-[1.6rem] leading-snug font-medium text-pretty">
+                {exercise.sentence.before}
+                <span
+                  className={`inline-block align-baseline min-w-[4.5rem] px-1 border-b-[3px] text-center ${
+                    locked ? (outcome === 'wrong' ? 'border-bad text-bad-ink' : 'border-ok text-ok-ink') : 'border-primary text-transparent'
+                  }`}
+                >
+                  {locked ? exercise.answer : '\u00A0'}
+                </span>
+                {exercise.sentence.after}
+              </p>
+              {exercise.sentence.translation && <p className="text-muted mt-2">{exercise.sentence.translation}</p>}
             </div>
           ) : (
-            <div className="space-y-3">
-              <input
-                type="text"
-                value={userTypedAnswer}
-                onChange={(e) => setUserTypedAnswer(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-                placeholder={isTargetToNative ? "Scrivi la traduzione in italiano..." : "Scrivi la traduzione in inglese..."}
-                disabled={isEvaluating}
-                autoFocus
-                className="w-full p-4 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/40 focus:border-[#E8802F] focus:outline-none text-base text-[#F2E8D5] placeholder-[#F2E8D5]/40 font-medium shadow-sm transition-all"
-              />
-
-              <button
-                type="button"
-                onClick={() => handleSubmit()}
-                disabled={!userTypedAnswer.trim() || isEvaluating}
-                className="btn-zucca w-full py-4 text-base disabled:opacity-50 cursor-pointer font-black"
+            <div className="flex items-start gap-3">
+              <p
+                className={`flex-1 min-w-0 leading-[1.12] text-pretty break-words ${promptSize} ${
+                  exercise.promptIsForeign && card.source === 'vocab' ? 'font-word font-semibold' : 'font-bold'
+                }`}
+                lang={exercise.promptIsForeign ? targetLang : nativeLang}
               >
-                {isEvaluating ? 'Verifico...' : 'Conferma risposta ⚡'}
-              </button>
+                {exercise.prompt}
+              </p>
+              {exercise.promptIsForeign && card.source === 'vocab' && speechOk && (
+                <button
+                  type="button"
+                  onClick={() => speak(exercise.prompt, targetLang)}
+                  className="shrink-0 w-11 h-11 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer mt-1"
+                  aria-label="Ascolta la parola"
+                >
+                  <Volume2 className="w-5 h-5" />
+                </button>
+              )}
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={handleDontKnow}
-            disabled={isEvaluating}
-            className="w-full py-3 rounded-2xl bg-[#1A1512] border border-[#6B7C4F]/30 text-[#F2E8D5]/75 hover:text-[#F2E8D5] font-bold text-xs hover:border-[#6B7C4F] transition-all text-center cursor-pointer font-display"
-          >
-            🤔 Non lo so / mostrami la risposta
-          </button>
+          {exercise.context && exercise.kind !== 'listen_type' && <p className="text-muted mt-2">{exercise.context}</p>}
         </div>
-      ) : (
-        /* High Contrast Immediate Feedback */
-        <div
-          className={`rounded-3xl p-5 sm:p-6 border-2 text-center space-y-4 shadow-xl ${
-            evaluation.corretto
-              ? 'bg-[#2B2622] border-[#6B7C4F]'
-              : 'bg-[#2B2622] border-amber-500/70'
-          }`}
-        >
-          <div className="flex items-center justify-center gap-2 font-black font-display text-lg sm:text-xl">
-            {evaluation.corretto ? (
-              <span className="text-[#859966] flex items-center gap-1.5">
-                <CheckCircle2 className="w-5 h-5" />
-                <span>Risposta Corretta!</span>
-              </span>
-            ) : (
-              <span className="text-[#E8802F] flex items-center gap-1.5">
-                <XCircle className="w-5 h-5" />
-                <span>Da Rivedere Insieme</span>
-              </span>
+
+        {/* Answer. Choices sit at the bottom for the thumb; typing sits under the prompt, clear of the keyboard. */}
+        {multiple && exercise.options ? (
+          <>
+            <div className="flex-1 flex flex-col justify-end py-4 min-h-4">{locked && feedbackPanel}</div>
+            <div className="space-y-2.5">
+              {exercise.options.map((option) => {
+                const isAnswer = sameAnswer(option, exercise.answer);
+                const isChosen = chosen === option;
+                let tone = 'bg-surface border-edge text-ink shadow-[0_3px_0_var(--edge)] active:translate-y-[3px] active:shadow-none';
+                if (locked) {
+                  if (isAnswer) tone = 'bg-ok-soft border-ok text-ok-ink';
+                  else if (isChosen) tone = 'bg-bad-soft border-bad text-bad-ink animate-shake';
+                  else tone = 'bg-surface border-edge text-ink opacity-45';
+                }
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => answerChoice(option)}
+                    className={`w-full min-h-[3.5rem] px-4 py-3 rounded-2xl border-[1.5px] text-left text-lg leading-snug flex items-center gap-3 cursor-pointer transition-[transform,box-shadow,opacity] ${tone} ${
+                      foreignOptions ? 'font-word font-semibold' : 'font-medium'
+                    }`}
+                  >
+                    <span className="flex-1 min-w-0 break-words">{option}</span>
+                    {locked && isAnswer && <Check className="w-5 h-5 shrink-0" />}
+                    {locked && isChosen && !isAnswer && <X className="w-5 h-5 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3 h-12">
+              {locked ? (
+                actions
+              ) : (
+                <button type="button" onClick={dontKnow} className="w-full h-12 text-sm font-bold text-muted cursor-pointer">
+                  Non lo so
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <form
+            className="mt-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              answerTyped();
+            }}
+          >
+            {exercise.mask && !locked && (
+              <p className="font-word text-2xl tracking-[0.3em] text-muted mb-2" aria-label="Lettere della risposta">
+                {exercise.mask}
+              </p>
             )}
-          </div>
-
-          <div className="bg-[#1A1512] p-3.5 rounded-2xl border border-[#6B7C4F]/30 text-xs sm:text-sm font-medium text-[#F2E8D5]">
-            <span className="text-[#859966] font-bold">Risposta esatta:</span>{' '}
-            <span className="font-extrabold font-display text-base text-[#F2E8D5] underline decoration-[#E8802F]">
-              {targetAnswer}
-            </span>
-          </div>
-
-          {isVocab && (vocab?.tipoVerbo || vocab?.formeVerbali) && (
-            <div className="pt-1 text-left">
-              <VerbFormsTable
-                tipoVerbo={vocab.tipoVerbo}
-                forms={vocab.formeVerbali}
-                formaBase={vocab.formaBase}
-                currentWord={vocab.term}
-              />
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={handleNextItem}
-            className="btn-zucca w-full py-4 text-base shadow-lg cursor-pointer font-black"
-          >
-            Continua →
-          </button>
-        </div>
-      )}
-
-      {/* Tana Manager Modal */}
-      {showTanaManager && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto flex items-center justify-center animate-fade-in">
-          <div className="w-full max-w-3xl">
-            <TanaManager
-              vocabItems={vocabItems}
-              exerciseErrors={exerciseErrors}
-              onDeleteItem={onDeleteItem}
-              onDeleteExerciseError={onDeleteExerciseError}
-              onClose={() => setShowTanaManager(false)}
+            <input
+              ref={inputRef}
+              type="text"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              disabled={locked || checking}
+              placeholder={exercise.strictSpelling ? `Scrivi in ${foreignName}` : `Scrivi in ${nativeName}`}
+              lang={exercise.strictSpelling ? targetLang : nativeLang}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              className={`input-tana text-xl h-14 ${exercise.strictSpelling ? 'font-word font-semibold' : 'font-medium'} ${
+                locked ? (outcome === 'right' ? 'border-ok!' : outcome === 'almost' ? 'border-reward!' : 'border-bad!') : ''
+              }`}
             />
-          </div>
-        </div>
-      )}
+            {locked ? (
+              <div className="mt-3 space-y-3">
+                {feedbackPanel}
+                {actions}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5 mt-3">
+                <button type="button" onClick={dontKnow} disabled={checking} className="btn-secondary text-sm">
+                  Non lo so
+                </button>
+                <button type="submit" disabled={!typed.trim() || checking} className="btn-zucca flex-1 text-base">
+                  {checking ? 'Controllo…' : 'Controlla'}
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+      </div>
     </div>
   );
 };

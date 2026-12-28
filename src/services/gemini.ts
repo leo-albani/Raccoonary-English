@@ -94,7 +94,14 @@ export async function evaluateUserAnswer(
       throw new Error(`Server returned status ${res.status}`);
     }
 
-    return await res.json();
+    // The server answers { isCorrect, feedback }; older code read { corretto, spiegazione } and so
+    // treated every AI-checked answer as wrong. Accept both shapes.
+    const data = await res.json();
+    return {
+      corretto: Boolean(data.corretto ?? data.isCorrect),
+      spiegazione: String(data.spiegazione ?? data.feedback ?? ''),
+      synonymAccepted: Boolean(data.synonymAccepted),
+    };
   } catch (err) {
     console.warn('Fallback evaluation due to API error:', err);
     const cleanUser = userAnswer.trim().toLowerCase();

@@ -656,23 +656,23 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fade-in">
-      <div className="bg-[#2B2622] text-[#F2E8D5] border-2 border-[#6B7C4F]/40 rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl relative">
+      <div className="bg-surface text-ink border-2 border-line/40 rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl relative">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#6B7C4F]/25 flex items-center justify-between bg-[#1A1512]/60 shrink-0">
+        <div className="px-5 py-4 border-b border-line/25 flex items-center justify-between bg-ground/60 shrink-0">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-[#E8802F] text-[#1A1512] flex items-center justify-center font-black font-display text-sm shadow-xs">
+            <span className="w-8 h-8 rounded-xl bg-primary text-on-primary flex items-center justify-center font-black font-display text-sm shadow-xs">
               {lesson.ordine}
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#859966] font-display">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-moss-ink font-display">
                   Lezione Guidata • {lesson.tipo.toUpperCase()}
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-[#6B7C4F]/30 text-[#859966] text-[10px] font-black">
+                <span className="px-1.5 py-0.5 rounded-md bg-moss/30 text-moss-ink text-[10px] font-black">
                   {currentStudyLevel}
                 </span>
               </div>
-              <h3 className="text-sm sm:text-base font-extrabold font-display text-[#F2E8D5] line-clamp-1">
+              <h3 className="text-sm sm:text-base font-extrabold font-display text-ink line-clamp-1">
                 {lesson.title || `Lezione ${lesson.ordine}`}
               </h3>
             </div>
@@ -681,7 +681,7 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-[#F2E8D5]/70 hover:text-[#F2E8D5] hover:border-[#E8802F] flex items-center justify-center transition-all cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-ground border border-line/30 text-ink/70 hover:text-ink hover:border-primary flex items-center justify-center transition-all cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -692,12 +692,12 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
           {loading ? (
             <div className="py-12 text-center space-y-4">
               <Mascot pose="thinking" size={120} speechBubble="Preparo la tua lezione guidata..." />
-              <p className="text-sm font-extrabold font-display text-[#F2E8D5]">Caricamento contenuti...</p>
+              <p className="text-sm font-extrabold font-display text-ink">Caricamento contenuti...</p>
             </div>
           ) : errorMsg ? (
             <div className="py-8 text-center space-y-4">
               <Mascot pose="digging" size={100} speechBubble="Oops! Qualcosa è andato storto." />
-              <p className="text-sm font-extrabold text-red-400 font-display">{errorMsg}</p>
+              <p className="text-sm font-extrabold text-bad-ink font-display">{errorMsg}</p>
               <button
                 type="button"
                 onClick={onClose}
@@ -716,13 +716,13 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    <span className="px-3 py-1 rounded-full bg-red-950/60 border border-red-500/50 text-red-400 text-xs font-extrabold font-display inline-block">
+                    <span className="px-3 py-1 rounded-full bg-bad-soft/60 border border-bad/50 text-bad-ink text-xs font-extrabold font-display inline-block">
                       🔴 Lezione non superata (&lt; 50%)
                     </span>
-                    <h2 className="text-2xl sm:text-3xl font-black font-display text-[#F2E8D5]">
+                    <h2 className="text-2xl sm:text-3xl font-black font-display text-ink">
                       Risultato: {correctCount} su {totalQuestions} ({scorePercent}%)
                     </h2>
-                    <p className="text-xs sm:text-sm font-medium text-[#F2E8D5]/75 max-w-sm mx-auto">
+                    <p className="text-xs sm:text-sm font-medium text-ink/75 max-w-sm mx-auto">
                       Serve almeno il <strong>50%</strong> di risposte corrette per superare la lezione e sbloccare il nodo successivo del percorso.
                     </p>
                   </div>
@@ -752,22 +752,22 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    <span className="px-3 py-1 rounded-full bg-amber-950/60 border border-amber-500/50 text-amber-300 text-xs font-extrabold font-display inline-block">
+                    <span className="px-3 py-1 rounded-full bg-reward-soft/60 border border-reward/50 text-reward-ink text-xs font-extrabold font-display inline-block">
                       🟡 Lezione Superata (50% - 70%)
                     </span>
-                    <h2 className="text-2xl sm:text-3xl font-black font-display text-[#F2E8D5]">
+                    <h2 className="text-2xl sm:text-3xl font-black font-display text-ink">
                       Punteggio: {correctCount} su {totalQuestions} ({scorePercent}%)
                     </h2>
-                    <div className="p-3.5 bg-amber-950/30 border border-amber-500/30 rounded-2xl text-left max-w-md mx-auto">
-                      <p className="text-xs font-medium text-amber-200/90 leading-relaxed">
+                    <div className="p-3.5 bg-reward-soft/30 border border-reward/30 rounded-2xl text-left max-w-md mx-auto">
+                      <p className="text-xs font-medium text-reward-ink/90 leading-relaxed">
                         💡 <strong>Consiglio del procione:</strong> Hai superato la lezione, ma potresti ripassarla ancora un po' per fissare bene le regole prima del Checkpoint!
                       </p>
                     </div>
                   </div>
 
-                  <div className="p-4 bg-[#1A1512] rounded-2xl border border-[#6B7C4F]/30 flex items-center justify-center gap-3">
+                  <div className="p-4 bg-ground rounded-2xl border border-line/30 flex items-center justify-center gap-3">
                     <span className="text-2xl">🌰</span>
-                    <span className="text-sm font-extrabold text-[#E8802F] font-display">
+                    <span className="text-sm font-extrabold text-primary font-display">
                       +10 Ghiande guadagnate per la tana!
                     </span>
                   </div>
@@ -797,20 +797,20 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    <span className="px-3 py-1 rounded-full bg-[#6B7C4F]/40 border border-[#6B7C4F] text-[#859966] text-xs font-extrabold font-display inline-block">
+                    <span className="px-3 py-1 rounded-full bg-moss/40 border border-line text-moss-ink text-xs font-extrabold font-display inline-block">
                       🟢 Lezione Superata a Pieni Voti!
                     </span>
-                    <h2 className="text-2xl sm:text-3xl font-black font-display text-[#F2E8D5]">
+                    <h2 className="text-2xl sm:text-3xl font-black font-display text-ink">
                       Punteggio: {correctCount} su {totalQuestions} ({scorePercent}%)
                     </h2>
-                    <p className="text-xs sm:text-sm font-medium text-[#F2E8D5]/75 max-w-sm mx-auto">
+                    <p className="text-xs sm:text-sm font-medium text-ink/75 max-w-sm mx-auto">
                       Hai fatto un eccellente passo avanti verso il prossimo checkpoint!
                     </p>
                   </div>
 
-                  <div className="p-4 bg-[#1A1512] rounded-2xl border border-[#6B7C4F]/30 flex items-center justify-center gap-3">
+                  <div className="p-4 bg-ground rounded-2xl border border-line/30 flex items-center justify-center gap-3">
                     <span className="text-2xl">🌰</span>
-                    <span className="text-sm font-extrabold text-[#E8802F] font-display">
+                    <span className="text-sm font-extrabold text-primary font-display">
                       +10 Ghiande guadagnate per la tana!
                     </span>
                   </div>
@@ -833,11 +833,11 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                 <div className="space-y-5 animate-fade-in">
                   {/* Progress */}
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-xs font-bold text-[#859966] font-display">
+                    <div className="flex justify-between text-xs font-bold text-moss-ink font-display">
                       <span>Parola {vocabIndex + 1} di {vocabExercises.length}</span>
                       <span>Punteggio: {vocabScore}/{vocabIndex}</span>
                     </div>
-                    <div className="progress-track h-2 bg-[#1A1512] border border-[#6B7C4F]/25">
+                    <div className="progress-track h-2 bg-ground border border-line/25">
                       <div
                         className="progress-fill progress-fill-zucca"
                         style={{ width: `${((vocabIndex + 1) / vocabExercises.length) * 100}%` }}
@@ -846,15 +846,15 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                   </div>
 
                   {/* Word Card with Star button */}
-                  <div className="bg-[#1A1512] p-6 rounded-3xl border border-[#6B7C4F]/30 text-center space-y-4 relative shadow-md">
+                  <div className="bg-ground p-6 rounded-3xl border border-line/30 text-center space-y-4 relative shadow-md">
                     <div className="absolute top-4 right-4 flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleToggleStarVocab(activeVocab)}
                         className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer border ${
                           isCurrentVocabStarred
-                            ? 'bg-[#E8802F] text-[#1A1512] border-[#E8802F]'
-                            : 'bg-[#2B2622] text-[#F2E8D5]/60 hover:text-[#E8802F] border-[#6B7C4F]/30'
+                            ? 'bg-primary text-on-primary border-primary'
+                            : 'bg-surface text-ink/60 hover:text-primary border-line/30'
                         }`}
                         title={isCurrentVocabStarred ? 'Salvata nella Tana (tocca per rimuovere)' : 'Salva parola nella Tana'}
                       >
@@ -864,7 +864,7 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                       <button
                         type="button"
                         onClick={() => speakText(activeEx.direction === 'target_to_native' ? activeEx.promptText : activeEx.targetAnswer)}
-                        className="w-9 h-9 rounded-xl bg-[#2B2622] text-[#E8802F] flex items-center justify-center hover:bg-[#E8802F] hover:text-[#1A1512] transition-colors cursor-pointer border border-[#6B7C4F]/30"
+                        className="w-9 h-9 rounded-xl bg-surface text-primary flex items-center justify-center hover:bg-primary hover:text-on-primary transition-colors cursor-pointer border border-line/30"
                         title="Ascolta pronuncia"
                       >
                         <Volume2 className="w-5 h-5" />
@@ -873,10 +873,10 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
 
                     <div>
                       <div className="flex items-center justify-center gap-2 mb-1.5 flex-wrap">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#859966] font-display px-2.5 py-0.5 rounded-full bg-[#6B7C4F]/20 border border-[#6B7C4F]/30">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-moss-ink font-display px-2.5 py-0.5 rounded-full bg-moss/20 border border-line/30">
                           {activeEx.promptDirectionLabel}
                         </span>
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#E8802F] font-display px-2.5 py-0.5 rounded-full bg-[#E8802F]/20 border border-[#E8802F]/30 flex items-center gap-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-primary font-display px-2.5 py-0.5 rounded-full bg-primary/20 border border-primary/30 flex items-center gap-1">
                           {activeEx.format === 'typing' ? (
                             <>
                               <PenTool className="w-3 h-3 inline" /> Scrittura
@@ -888,11 +888,11 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                           )}
                         </span>
                       </div>
-                      <h2 className="text-3xl sm:text-4xl font-black font-display text-[#F2E8D5] mt-1">
+                      <h2 className="text-3xl sm:text-4xl font-black font-display text-ink mt-1">
                         {activeEx.promptText}
                       </h2>
                       {activeVocab.exampleSource && (
-                        <p className="text-xs text-[#F2E8D5]/65 italic mt-2 max-w-md mx-auto">
+                        <p className="text-xs text-ink/65 italic mt-2 max-w-md mx-auto">
                           "{activeVocab.exampleSource}"
                         </p>
                       )}
@@ -902,13 +902,13 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                   {/* Interaction Form: Multiple Choice or Typing */}
                   {activeEx.format === 'multiple_choice' ? (
                     <div className="space-y-2.5">
-                      <span className="text-xs font-bold text-[#F2E8D5]/70 font-display">
+                      <span className="text-xs font-bold text-ink/70 font-display">
                         Scegli la traduzione corretta:
                       </span>
                       {isLoadingVocabOptions ? (
-                        <div className="p-8 text-center bg-[#1A1512] rounded-2xl border border-[#6B7C4F]/30 space-y-2">
-                          <div className="w-5 h-5 border-2 border-[#E8802F] border-t-transparent rounded-full animate-spin mx-auto" />
-                          <p className="text-xs font-bold text-[#859966] font-display">
+                        <div className="p-8 text-center bg-ground rounded-2xl border border-line/30 space-y-2">
+                          <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+                          <p className="text-xs font-bold text-moss-ink font-display">
                             Caricamento opzioni plausibili...
                           </p>
                         </div>
@@ -927,13 +927,13 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                                 className={`p-4 rounded-2xl border-2 font-display text-sm font-bold text-left transition-all cursor-pointer ${
                                   vocabFeedback
                                     ? isCorrect
-                                      ? 'bg-[#6B7C4F]/30 border-[#6B7C4F] text-[#859966]'
+                                      ? 'bg-moss/30 border-line text-moss-ink'
                                       : isSelected
-                                      ? 'bg-red-950/40 border-red-500 text-red-300'
-                                      : 'bg-[#1A1512] border-white/5 opacity-50 text-[#F2E8D5]/60'
+                                      ? 'bg-bad-soft/40 border-bad text-bad-ink'
+                                      : 'bg-ground border-white/5 opacity-50 text-ink/60'
                                     : isSelected
-                                    ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-                                    : 'bg-[#1A1512] border-[#6B7C4F]/20 hover:border-[#E8802F] hover:bg-[#221C18] text-[#F2E8D5]'
+                                    ? 'bg-primary/20 border-primary text-primary'
+                                    : 'bg-ground border-line/20 hover:border-primary hover:bg-ground text-ink'
                                 }`}
                               >
                                 {opt}
@@ -945,7 +945,7 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-2.5">
-                      <label htmlFor="guided-vocab-input" className="block text-xs font-bold text-[#F2E8D5]/70 font-display">
+                      <label htmlFor="guided-vocab-input" className="block text-xs font-bold text-ink/70 font-display">
                         Scrivi la traduzione:
                       </label>
                       <input
@@ -961,7 +961,7 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                           }
                         }}
                         placeholder="Digita qui la risposta..."
-                        className="w-full bg-[#1A1512] border-2 border-[#6B7C4F]/40 focus:border-[#E8802F] rounded-2xl p-4 text-base font-bold text-[#F2E8D5] placeholder:text-[#F2E8D5]/30 focus:outline-none transition-colors"
+                        className="w-full bg-ground border-2 border-line/40 focus:border-primary rounded-2xl p-4 text-base font-bold text-ink placeholder:text-ink/30 focus:outline-none transition-colors"
                         autoFocus
                       />
                     </div>
@@ -980,7 +980,7 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                     >
                       {isEvaluatingVocab ? (
                         <>
-                          <div className="w-4 h-4 border-2 border-[#1A1512] border-t-transparent rounded-full animate-spin" />
+                          <div className="w-4 h-4 border-2 border-edge border-t-transparent rounded-full animate-spin" />
                           <span>Verifica in corso...</span>
                         </>
                       ) : (
@@ -992,11 +992,11 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                   {/* Feedback */}
                   {vocabFeedback && (
                     <div className={`p-4 rounded-2xl border-2 flex items-start gap-3 animate-fade-in ${
-                      vocabFeedback.correct ? 'bg-[#6B7C4F]/20 border-[#6B7C4F]' : 'bg-amber-900/30 border-amber-600/50'
+                      vocabFeedback.correct ? 'bg-moss/20 border-line' : 'bg-reward-soft/30 border-reward/50'
                     }`}>
                       <div className="text-xl shrink-0">{vocabFeedback.correct ? '✅' : '💡'}</div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs sm:text-sm font-bold font-display text-[#F2E8D5]">
+                        <p className="text-xs sm:text-sm font-bold font-display text-ink">
                           {vocabFeedback.text}
                         </p>
                       </div>
@@ -1017,21 +1017,21 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                 <div className="space-y-5 animate-fade-in">
                   {/* Topic Theory Pill */}
                   {grammarTopic && (
-                    <div className="bg-[#1A1512] p-4 rounded-2xl border border-[#6B7C4F]/30 space-y-1.5">
+                    <div className="bg-ground p-4 rounded-2xl border border-line/30 space-y-1.5">
                       <div className="flex items-center gap-2">
                         <span className="text-xs">🌲</span>
-                        <span className="text-xs font-extrabold font-display text-[#859966]">
+                        <span className="text-xs font-extrabold font-display text-moss-ink">
                           {grammarTopic.name}
                         </span>
                       </div>
-                      <p className="text-xs text-[#F2E8D5]/75 font-medium leading-relaxed">
+                      <p className="text-xs text-ink/75 font-medium leading-relaxed">
                         {grammarTopic.summary || 'Applica le regole ed esercitati con le frasi.'}
                       </p>
                     </div>
                   )}
 
                   {/* Exercise Counter */}
-                  <div className="flex justify-between items-center text-xs font-bold text-[#859966] font-display">
+                  <div className="flex justify-between items-center text-xs font-bold text-moss-ink font-display">
                     <span>Esercizio {grammarExIdx + 1} di {grammarExercises.length}</span>
                     <span>Punteggio: {grammarScore}/{grammarExercises.length}</span>
                   </div>
@@ -1044,11 +1044,11 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
 
                     return (
                       <>
-                        <div className="bg-[#1A1512] p-5 rounded-3xl border border-[#6B7C4F]/30 space-y-3 shadow-md">
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#E8802F] font-display">
+                        <div className="bg-ground p-5 rounded-3xl border border-line/30 space-y-3 shadow-md">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-primary font-display">
                             {isMultipleChoice ? 'Scelta Multipla' : isSentenceReorder ? 'Riordina le frasi' : 'Completa la frase'}
                           </span>
-                          <h3 className="text-base sm:text-lg font-bold font-display text-[#F2E8D5] leading-relaxed">
+                          <h3 className="text-base sm:text-lg font-bold font-display text-ink leading-relaxed">
                             {currEx.domanda}
                           </h3>
                         </div>
@@ -1059,22 +1059,22 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                           <div className="space-y-4">
                             {/* Assembled sentence area */}
                             <div className="space-y-1.5">
-                              <div className="flex items-center justify-between text-xs font-bold text-[#859966] font-display">
+                              <div className="flex items-center justify-between text-xs font-bold text-moss-ink font-display">
                                 <span>La tua frase:</span>
                                 {reorderPlaced.length > 0 && !grammarFeedback && (
                                   <button
                                     type="button"
                                     onClick={handleResetReorder}
-                                    className="text-[#E8802F] hover:underline flex items-center gap-1 cursor-pointer"
+                                    className="text-primary hover:underline flex items-center gap-1 cursor-pointer"
                                   >
                                     <RotateCcw className="w-3 h-3" />
                                     <span>Reimposta</span>
                                   </button>
                                 )}
                               </div>
-                              <div className="min-h-[56px] p-3 rounded-2xl bg-[#1A1512] border-2 border-dashed border-[#6B7C4F]/40 flex flex-wrap gap-2 items-center">
+                              <div className="min-h-[56px] p-3 rounded-2xl bg-ground border-2 border-dashed border-line/40 flex flex-wrap gap-2 items-center">
                                 {reorderPlaced.length === 0 ? (
-                                  <span className="text-xs text-[#F2E8D5]/40 italic">
+                                  <span className="text-xs text-ink/40 italic">
                                     Tocca le parole sotto nell'ordine corretto...
                                   </span>
                                 ) : (
@@ -1084,7 +1084,7 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                                       type="button"
                                       disabled={!!grammarFeedback}
                                       onClick={() => handleRemovePlacedWord(item)}
-                                      className="px-3.5 py-1.5 rounded-xl bg-[#E8802F] text-[#1A1512] font-bold text-sm font-display cursor-pointer hover:bg-[#E8802F]/80 active:scale-95 transition-all shadow-xs"
+                                      className="px-3.5 py-1.5 rounded-xl bg-primary text-on-primary font-bold text-sm font-display cursor-pointer hover:bg-primary/80 active:scale-95 transition-all shadow-xs"
                                     >
                                       {item.word}
                                     </button>
@@ -1095,17 +1095,17 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
 
                             {/* Word Bank pool */}
                             <div className="space-y-1.5">
-                              <span className="text-xs font-bold text-[#F2E8D5]/70 font-display">
+                              <span className="text-xs font-bold text-ink/70 font-display">
                                 Parole disponibili:
                               </span>
-                              <div className="flex flex-wrap gap-2 p-3 bg-[#221C18] rounded-2xl border border-[#6B7C4F]/20">
+                              <div className="flex flex-wrap gap-2 p-3 bg-ground rounded-2xl border border-line/20">
                                 {reorderPool.map((item) => (
                                   <button
                                     key={item.id}
                                     type="button"
                                     disabled={!!grammarFeedback}
                                     onClick={() => handlePlaceWord(item)}
-                                    className="px-3.5 py-1.5 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/40 text-[#F2E8D5] font-bold text-sm font-display hover:border-[#E8802F] hover:bg-[#2B2622] active:scale-95 transition-all cursor-pointer"
+                                    className="px-3.5 py-1.5 rounded-xl bg-ground border border-line/40 text-ink font-bold text-sm font-display hover:border-primary hover:bg-surface active:scale-95 transition-all cursor-pointer"
                                   >
                                     {item.word}
                                   </button>
@@ -1141,13 +1141,13 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                                     className={`p-3.5 rounded-2xl border-2 font-display text-xs sm:text-sm font-bold text-left transition-all cursor-pointer ${
                                       grammarFeedback
                                         ? isCorrect
-                                          ? 'bg-[#6B7C4F]/30 border-[#6B7C4F] text-[#859966]'
+                                          ? 'bg-moss/30 border-line text-moss-ink'
                                           : isSelected
-                                          ? 'bg-red-950/40 border-red-500 text-red-300'
-                                          : 'bg-[#1A1512] border-white/5 opacity-50 text-[#F2E8D5]/60'
+                                          ? 'bg-bad-soft/40 border-bad text-bad-ink'
+                                          : 'bg-ground border-white/5 opacity-50 text-ink/60'
                                         : isSelected
-                                        ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-                                        : 'bg-[#1A1512] border-[#6B7C4F]/20 hover:border-[#E8802F] text-[#F2E8D5]'
+                                        ? 'bg-primary/20 border-primary text-primary'
+                                        : 'bg-ground border-line/20 hover:border-primary text-ink'
                                     }`}
                                   >
                                     {opt}
@@ -1181,7 +1181,7 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                                 }
                               }}
                               placeholder="Scrivi qui la tua risposta..."
-                              className="w-full p-3.5 bg-[#1A1512] border border-[#6B7C4F]/30 focus:border-[#E8802F] rounded-2xl text-sm font-display text-[#F2E8D5] outline-none"
+                              className="w-full p-3.5 bg-ground border border-line/30 focus:border-primary rounded-2xl text-sm font-display text-ink outline-none"
                             />
                             {!grammarFeedback && (
                               <button
@@ -1202,11 +1202,11 @@ export const GuidedLessonModal: React.FC<GuidedLessonModalProps> = ({
                   {/* Feedback */}
                   {grammarFeedback && (
                     <div className={`p-4 rounded-2xl border-2 flex items-start gap-3 animate-fade-in ${
-                      grammarFeedback.correct ? 'bg-[#6B7C4F]/20 border-[#6B7C4F]' : 'bg-amber-900/30 border-amber-600/50'
+                      grammarFeedback.correct ? 'bg-moss/20 border-line' : 'bg-reward-soft/30 border-reward/50'
                     }`}>
                       <div className="text-xl shrink-0">{grammarFeedback.correct ? '✅' : '💡'}</div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs sm:text-sm font-bold font-display text-[#F2E8D5]">
+                        <p className="text-xs sm:text-sm font-bold font-display text-ink">
                           {grammarFeedback.explanation}
                         </p>
                       </div>

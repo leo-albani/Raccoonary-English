@@ -290,16 +290,16 @@ export const Translator: React.FC<TranslatorProps> = ({
                 onClick={() => handleWordClick(clean)}
                 className={`inline-flex items-center gap-1.5 font-bold px-3 py-1.5 rounded-xl border shadow-xs transition-all cursor-pointer text-sm sm:text-base ${
                   isTokenSaved
-                    ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
+                    ? 'bg-primary/20 border-primary text-primary'
                     : isMultiWord
-                    ? 'bg-[#241D17] hover:bg-[#E8802F] hover:text-[#1A1512] text-[#F2E8D5] border-[#E8802F]/50 ring-1 ring-[#E8802F]/30'
-                    : 'bg-[#1A1512] hover:bg-[#E8802F] hover:text-[#1A1512] text-[#F2E8D5] border-[#6B7C4F]/30'
+                    ? 'bg-ground hover:bg-primary hover:text-on-primary text-ink border-primary/50 ring-1 ring-primary/30'
+                    : 'bg-ground hover:bg-primary hover:text-on-primary text-ink border-line/30'
                 }`}
                 title={isMultiWord ? `Espressione / phrasal verb: tocca per approfondire "${clean}"` : `Tocca per approfondire "${clean}"`}
               >
                 <span>{clean}</span>
                 {isMultiWord && <span className="text-[10px] opacity-75 select-none font-display">🔗</span>}
-                {isTokenSaved && <span className="text-xs text-[#E8802F]">★</span>}
+                {isTokenSaved && <span className="text-xs text-primary">★</span>}
               </button>
             );
           })}
@@ -316,7 +316,7 @@ export const Translator: React.FC<TranslatorProps> = ({
             return null;
           }
           const clean = token.replace(/[^\w'-]/g, '');
-          if (!clean) return <span key={idx} className="text-[#F2E8D5]/60">{token}</span>;
+          if (!clean) return <span key={idx} className="text-ink/60">{token}</span>;
 
           const isTokenSaved = vocabItems.some((i) => i.term.toLowerCase() === clean.toLowerCase());
 
@@ -327,13 +327,13 @@ export const Translator: React.FC<TranslatorProps> = ({
               onClick={() => handleWordClick(clean)}
               className={`inline-flex items-center gap-1 font-bold px-2.5 py-1 rounded-xl border shadow-xs transition-all cursor-pointer text-sm sm:text-base ${
                 isTokenSaved
-                  ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-                  : 'bg-[#1A1512] hover:bg-[#E8802F] hover:text-[#1A1512] text-[#F2E8D5] border-[#6B7C4F]/30'
+                  ? 'bg-primary/20 border-primary text-primary'
+                  : 'bg-ground hover:bg-primary hover:text-on-primary text-ink border-line/30'
               }`}
               title={`Tocca per approfondire "${clean}"`}
             >
               <span>{token}</span>
-              {isTokenSaved && <span className="text-xs text-[#E8802F]">★</span>}
+              {isTokenSaved && <span className="text-xs text-primary">★</span>}
             </button>
           );
         })}
@@ -342,20 +342,20 @@ export const Translator: React.FC<TranslatorProps> = ({
   };
 
   return (
-    <div className="bg-[#2B2622] p-5 sm:p-6 rounded-3xl border-2 border-[#6B7C4F]/30 shadow-xl space-y-4 text-[#F2E8D5]">
+    <div className="bg-surface p-5 sm:p-6 rounded-3xl border-2 border-line/30 shadow-xl space-y-4 text-ink">
       {/* Top Header & Language Bar */}
-      <div className="flex items-center justify-between border-b border-[#6B7C4F]/20 pb-2">
-        <span className="text-xs sm:text-sm font-black text-[#859966] uppercase tracking-wider font-display flex items-center gap-1.5">
+      <div className="flex items-center justify-between border-b border-line/20 pb-2">
+        <span className="text-xs sm:text-sm font-black text-moss-ink uppercase tracking-wider font-display flex items-center gap-1.5">
           <span>🦝</span> Traduttore Raccoonary
         </span>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-[#F2E8D5] bg-[#1A1512] px-3 py-1 rounded-xl border border-[#6B7C4F]/30 font-display">
+          <span className="text-xs font-bold text-ink bg-ground px-3 py-1 rounded-xl border border-line/30 font-display">
             {inputLangLabel.split(' ')[0]} ➔ {outputLangLabel.split(' ')[0]}
           </span>
           <button
             type="button"
             onClick={handleSwapDirection}
-            className="p-1.5 bg-[#1A1512] hover:bg-[#342D28] text-[#F2E8D5] border border-[#6B7C4F]/30 rounded-xl text-xs font-bold cursor-pointer transition-all active:scale-95"
+            className="p-1.5 bg-ground hover:bg-surface text-ink border border-line/30 rounded-xl text-xs font-bold cursor-pointer transition-all active:scale-95"
             title="Inverti direzione lingua (⇄)"
           >
             ⇄
@@ -366,15 +366,15 @@ export const Translator: React.FC<TranslatorProps> = ({
       {/* TWO STACKED PANELS (Input & Output) */}
       <div className="space-y-3">
         {/* UPPER PANEL: INPUT TEXTAREA */}
-        <div className="bg-[#1A1512] rounded-2xl p-3.5 sm:p-4 border-2 border-[#6B7C4F]/30 focus-within:border-[#E8802F] transition-all shadow-inner space-y-2 relative">
-          <div className="flex items-center justify-between text-xs font-bold text-[#859966] font-display">
+        <div className="bg-ground rounded-2xl p-3.5 sm:p-4 border-2 border-line/30 focus-within:border-primary transition-all shadow-inner space-y-2 relative">
+          <div className="flex items-center justify-between text-xs font-bold text-moss-ink font-display">
             <span>Da: {inputLangLabel}</span>
             <div className="flex items-center gap-2">
               {hasSpeech && query.trim() && (
                 <button
                   type="button"
                   onClick={() => speakText(query, inputLangCode)}
-                  className="p-1 hover:bg-[#6B7C4F]/20 rounded-lg text-lg text-[#E8802F] cursor-pointer transition-all"
+                  className="p-1 hover:bg-moss/20 rounded-lg text-lg text-primary cursor-pointer transition-all"
                   title="Ascolta pronuncia testo digitato"
                 >
                   🔊
@@ -388,7 +388,7 @@ export const Translator: React.FC<TranslatorProps> = ({
                     setCurrentResult(null);
                     setTranslationError(null);
                   }}
-                  className="text-[#F2E8D5]/40 hover:text-[#F2E8D5] text-xs font-bold cursor-pointer px-1"
+                  className="text-ink/40 hover:text-ink text-xs font-bold cursor-pointer px-1"
                   title="Cancella testo"
                 >
                   ✕
@@ -408,7 +408,7 @@ export const Translator: React.FC<TranslatorProps> = ({
             }}
             placeholder={`Scrivi o incolla una parola o frase in ${nativeName.toLowerCase()} o ${targetName.toLowerCase()}...`}
             rows={3}
-            className="w-full bg-transparent text-[#F2E8D5] placeholder-[#F2E8D5]/40 font-medium text-sm sm:text-base outline-none resize-none leading-relaxed"
+            className="w-full bg-transparent text-ink placeholder-ink/40 font-medium text-sm sm:text-base outline-none resize-none leading-relaxed"
           />
         </div>
 
@@ -417,7 +417,7 @@ export const Translator: React.FC<TranslatorProps> = ({
           <button
             type="button"
             onClick={handleSwapDirection}
-            className="text-xs font-bold font-display text-[#859966] bg-[#1A1512] hover:bg-[#342D28] px-3 py-2 rounded-xl border border-[#6B7C4F]/30 cursor-pointer flex items-center gap-1 transition-all"
+            className="text-xs font-bold font-display text-moss-ink bg-ground hover:bg-surface px-3 py-2 rounded-xl border border-line/30 cursor-pointer flex items-center gap-1 transition-all"
           >
             <span>Inverti</span>
             <span className="text-base">⇄</span>
@@ -434,15 +434,15 @@ export const Translator: React.FC<TranslatorProps> = ({
         </div>
 
         {/* LOWER PANEL: OUTPUT DISPLAY */}
-        <div className="bg-[#1A1512] rounded-2xl p-4 border-2 border-[#6B7C4F]/30 shadow-xs space-y-3 relative min-h-[110px] flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs font-bold text-[#859966] font-display">
+        <div className="bg-ground rounded-2xl p-4 border-2 border-line/30 shadow-xs space-y-3 relative min-h-[110px] flex flex-col justify-between">
+          <div className="flex items-center justify-between text-xs font-bold text-moss-ink font-display">
             <span>A: {outputLangLabel}</span>
             <div className="flex items-center gap-2">
               {hasSpeech && currentResult?.traduzione_principale && (
                 <button
                   type="button"
                   onClick={() => speakText(currentResult.traduzione_principale, outputLangCode)}
-                  className="p-1 hover:bg-[#6B7C4F]/20 rounded-lg text-lg text-[#E8802F] cursor-pointer transition-all"
+                  className="p-1 hover:bg-moss/20 rounded-lg text-lg text-primary cursor-pointer transition-all"
                   title="Ascolta pronuncia traduzione"
                 >
                   🔊
@@ -454,7 +454,7 @@ export const Translator: React.FC<TranslatorProps> = ({
                   type="button"
                   onClick={toggleMainStar}
                   className={`p-1 rounded-xl transition-all cursor-pointer flex items-center gap-1 ${
-                    savedMainItem ? 'text-[#E8802F]' : 'text-[#F2E8D5]/40 hover:text-[#E8802F]'
+                    savedMainItem ? 'text-primary' : 'text-ink/40 hover:text-primary'
                   } ${animateMainStar ? 'scale-125' : 'scale-100'}`}
                   title={savedMainItem ? 'Rimuovi dalla tana' : 'Salva in tana'}
                 >
@@ -471,7 +471,7 @@ export const Translator: React.FC<TranslatorProps> = ({
           {isTranslating ? (
             <div className="flex items-center gap-3 py-2 animate-pulse">
               <Mascot pose="thinking" size={40} />
-              <p className="text-xs sm:text-sm font-semibold text-[#F2E8D5] font-display">
+              <p className="text-xs sm:text-sm font-semibold text-ink font-display">
                 Il procione sta analizzando e traducendo...
               </p>
             </div>
@@ -479,13 +479,13 @@ export const Translator: React.FC<TranslatorProps> = ({
             <div className="flex flex-col sm:flex-row items-center gap-3 py-2 text-center sm:text-left">
               <Mascot pose="thinking" size={48} />
               <div className="space-y-1.5 flex-1">
-                <p className="text-xs sm:text-sm font-bold text-[#F2E8D5] font-display">
+                <p className="text-xs sm:text-sm font-bold text-ink font-display">
                   Non sono riuscito a tradurre in questo momento.
                 </p>
                 <button
                   type="button"
                   onClick={() => handleSearchSubmit(query)}
-                  className="px-3.5 py-1.5 bg-[#E8802F] hover:bg-[#E8802F]/90 text-[#1A1512] font-black text-xs rounded-xl shadow-xs cursor-pointer transition-all inline-flex items-center gap-1.5 font-display"
+                  className="px-3.5 py-1.5 bg-primary hover:bg-primary/90 text-on-primary font-black text-xs rounded-xl shadow-xs cursor-pointer transition-all inline-flex items-center gap-1.5 font-display"
                 >
                   <span>🔄</span> Riprova
                 </button>
@@ -493,12 +493,12 @@ export const Translator: React.FC<TranslatorProps> = ({
             </div>
           ) : currentResult ? (
             <div className="py-1">
-              <h3 className="text-xl sm:text-2xl font-black font-display text-[#F2E8D5] leading-snug">
+              <h3 className="text-xl sm:text-2xl font-black font-display text-ink leading-snug">
                 {currentResult.traduzione_principale}
               </h3>
             </div>
           ) : (
-            <p className="text-xs sm:text-sm font-medium text-[#F2E8D5]/40 italic py-2">
+            <p className="text-xs sm:text-sm font-medium text-ink/40 italic py-2">
               La traduzione comparirà qui...
             </p>
           )}
@@ -507,11 +507,11 @@ export const Translator: React.FC<TranslatorProps> = ({
 
       {/* DETAILS BELOW PANELS (Word Tokens, Alternatives, Deep Dive) */}
       {currentResult && !isTranslating && (
-        <div className="space-y-4 pt-2 border-t border-[#6B7C4F]/20">
+        <div className="space-y-4 pt-2 border-t border-line/20">
           {/* Original Searched Phrase with Clickable Tokens */}
           <div>
-            <p className="text-xs font-bold text-[#859966] mb-1 font-display">
-              Frase cercata <span className="text-[11px] font-normal text-[#F2E8D5]/60">(tocca ogni parola per approfondirla)</span>:
+            <p className="text-xs font-bold text-moss-ink mb-1 font-display">
+              Frase cercata <span className="text-[11px] font-normal text-ink/60">(tocca ogni parola per approfondirla)</span>:
             </p>
             <div className="leading-relaxed py-1">{renderClickableTokens(searchedText)}</div>
           </div>
@@ -519,19 +519,19 @@ export const Translator: React.FC<TranslatorProps> = ({
           {/* Alternative Translations */}
           {currentResult.alternative && currentResult.alternative.length > 0 && (
             <div>
-              <p className="text-xs font-bold text-[#859966] mb-1.5 font-display">Alternative d'uso:</p>
+              <p className="text-xs font-bold text-moss-ink mb-1.5 font-display">Alternative d'uso:</p>
               <div className="flex flex-wrap gap-2">
                 {currentResult.alternative.map((alt, i) => (
                   <span
                     key={i}
-                    className="bg-[#1A1512] text-[#F2E8D5] text-xs sm:text-sm font-medium px-3 py-1 rounded-full border border-[#6B7C4F]/30 shadow-xs flex items-center gap-1.5"
+                    className="bg-ground text-ink text-xs sm:text-sm font-medium px-3 py-1 rounded-full border border-line/30 shadow-xs flex items-center gap-1.5"
                   >
                     <span>{alt}</span>
                     {hasSpeech && (
                       <button
                         type="button"
                         onClick={() => speakText(alt, outputLangCode)}
-                        className="text-[#F2E8D5]/50 hover:text-[#E8802F] text-xs cursor-pointer"
+                        className="text-ink/50 hover:text-primary text-xs cursor-pointer"
                         title="Ascolta alternativa"
                       >
                         🔊
@@ -548,7 +548,7 @@ export const Translator: React.FC<TranslatorProps> = ({
             <button
               type="button"
               onClick={handlePhraseDeepDiveClick}
-              className="inline-flex items-center gap-2 bg-[#1A1512] hover:bg-[#6B7C4F] hover:text-[#F2E8D5] text-[#859966] border-2 border-[#6B7C4F]/30 text-xs sm:text-sm font-bold font-display px-4 py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 bg-ground hover:bg-moss hover:text-on-moss text-moss-ink border-2 border-line/30 text-xs sm:text-sm font-bold font-display px-4 py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
             >
               <span>💡</span>
               <span>Approfondisci questa espressione</span>
@@ -560,7 +560,7 @@ export const Translator: React.FC<TranslatorProps> = ({
       {/* Recent Search History */}
       {recentQueries.length > 0 && !currentResult && !isTranslating && (
         <div className="pt-1">
-          <p className="text-xs font-bold text-[#859966] mb-2 font-display flex items-center gap-1.5">
+          <p className="text-xs font-bold text-moss-ink mb-2 font-display flex items-center gap-1.5">
             <span>🕒</span> Ricerche recenti nel traduttore:
           </p>
           <div className="flex flex-wrap gap-2">
@@ -573,10 +573,10 @@ export const Translator: React.FC<TranslatorProps> = ({
                     setQuery(q);
                     handleSearchSubmit(q);
                   }}
-                  className="bg-[#1A1512] hover:bg-[#342D28] text-[#F2E8D5] text-xs font-semibold px-3 py-1.5 rounded-xl border border-[#6B7C4F]/30 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  className="bg-ground hover:bg-surface text-ink text-xs font-semibold px-3 py-1.5 rounded-xl border border-line/30 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <span>{q}</span>
-                  {isSavedInTana && <span className="text-[#E8802F] text-xs">★</span>}
+                  {isSavedInTana && <span className="text-primary text-xs">★</span>}
                 </button>
               );
             })}
@@ -587,24 +587,24 @@ export const Translator: React.FC<TranslatorProps> = ({
       {/* Word Deep Dive Modal / Bottom Sheet */}
       {selectedWord && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
-          <div className="bg-[#2B2622] w-full max-w-lg rounded-t-3xl sm:rounded-3xl border-2 border-[#6B7C4F]/40 p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-4 text-[#F2E8D5]">
+          <div className="bg-surface w-full max-w-lg rounded-t-3xl sm:rounded-3xl border-2 border-line/40 p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-4 text-ink">
             {/* Header */}
-            <div className="flex items-start justify-between border-b border-[#6B7C4F]/20 pb-3">
+            <div className="flex items-start justify-between border-b border-line/20 pb-3">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-[#1A1512] rounded-full border-2 border-[#6B7C4F]/40 p-0.5 flex items-center justify-center overflow-hidden">
+                <div className="w-12 h-12 bg-ground rounded-full border-2 border-line/40 p-0.5 flex items-center justify-center overflow-hidden">
                   <Mascot pose="reading" size={44} />
                 </div>
                 <div>
-                  <span className="text-xs font-extrabold text-[#E8802F] uppercase tracking-wider font-display">
+                  <span className="text-xs font-extrabold text-primary uppercase tracking-wider font-display">
                     Approfondimento Parola
                   </span>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-2xl font-black font-display text-[#F2E8D5]">{selectedWord}</h3>
+                    <h3 className="text-2xl font-black font-display text-ink">{selectedWord}</h3>
                     {hasSpeech && (
                       <button
                         type="button"
                         onClick={() => speakText(selectedWord, 'en-US')}
-                        className="text-lg text-[#E8802F] hover:scale-110 cursor-pointer transition-all"
+                        className="text-lg text-primary hover:scale-110 cursor-pointer transition-all"
                         title="Ascolta pronuncia parola"
                       >
                         🔊
@@ -615,7 +615,7 @@ export const Translator: React.FC<TranslatorProps> = ({
               </div>
               <button
                 onClick={() => setSelectedWord(null)}
-                className="text-[#F2E8D5]/50 hover:text-[#F2E8D5] text-xl font-bold p-1 cursor-pointer"
+                className="text-ink/50 hover:text-ink text-xl font-bold p-1 cursor-pointer"
               >
                 ✕
               </button>
@@ -624,8 +624,8 @@ export const Translator: React.FC<TranslatorProps> = ({
             {/* Content Loading */}
             {isLoadingDeepDive ? (
               <div className="flex items-center justify-center py-8 gap-3">
-                <div className="w-6 h-6 border-3 border-[#E8802F] border-t-transparent rounded-full animate-spin" />
-                <span className="text-sm font-bold text-[#F2E8D5] font-display">
+                <div className="w-6 h-6 border-3 border-primary border-t-transparent rounded-full animate-spin" />
+                <span className="text-sm font-bold text-ink font-display">
                   Caricamento definizione ed esempi...
                 </span>
               </div>
@@ -633,11 +633,11 @@ export const Translator: React.FC<TranslatorProps> = ({
               <div className="space-y-4">
                 {/* Base Form Info Row (if conjugated/inflected form) */}
                 {deepDiveData.formaBase && deepDiveData.formaBase.parola && (
-                  <div className="bg-[#241D17] p-3.5 rounded-2xl border border-[#E8802F]/50 flex items-center justify-between gap-3 animate-fade-in shadow-xs">
-                    <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-sm text-[#F2E8D5] leading-relaxed">
+                  <div className="bg-ground p-3.5 rounded-2xl border border-primary/50 flex items-center justify-between gap-3 animate-fade-in shadow-xs">
+                    <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-sm text-ink leading-relaxed">
                       <span className="text-base select-none">🔤</span>
-                      <span className="font-extrabold text-[#E8802F]">{selectedWord}</span>
-                      <span className="text-[#F2E8D5]/85 font-medium">
+                      <span className="font-extrabold text-primary">{selectedWord}</span>
+                      <span className="text-ink/85 font-medium">
                         {(() => {
                           const rel = (deepDiveData.formaBase.relazione || 'forma di').trim();
                           let cleanRel = rel.replace(/^è\s+/i, '');
@@ -651,12 +651,12 @@ export const Translator: React.FC<TranslatorProps> = ({
                       <button
                         type="button"
                         onClick={() => handleWordClick(deepDiveData.formaBase!.parola)}
-                        className="inline-flex items-center gap-1 font-bold text-[#E8802F] hover:underline cursor-pointer bg-[#E8802F]/20 hover:bg-[#E8802F]/30 px-2.5 py-1 rounded-xl border border-[#E8802F]/40 transition-all ml-1"
+                        className="inline-flex items-center gap-1 font-bold text-primary hover:underline cursor-pointer bg-primary/20 hover:bg-primary/30 px-2.5 py-1 rounded-xl border border-primary/40 transition-all ml-1"
                         title={`Apri approfondimento per la forma base "${deepDiveData.formaBase.parola}"`}
                       >
                         <span className="font-black underline underline-offset-2">{deepDiveData.formaBase.parola}</span>
                         {deepDiveData.formaBase.traduzione && (
-                          <span className="text-[#859966] font-normal">({deepDiveData.formaBase.traduzione})</span>
+                          <span className="text-moss-ink font-normal">({deepDiveData.formaBase.traduzione})</span>
                         )}
                         <span className="text-xs">↗</span>
                       </button>
@@ -679,7 +679,7 @@ export const Translator: React.FC<TranslatorProps> = ({
                 {deepDiveData.significati && deepDiveData.significati.length > 0 && (
                   <div className="space-y-3">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-black text-[#E8802F] uppercase font-display tracking-wider">
+                      <span className="text-xs font-black text-primary uppercase font-display tracking-wider">
                         📚 Significati e sfumature ({deepDiveData.significati.length})
                       </span>
                     </div>
@@ -687,25 +687,25 @@ export const Translator: React.FC<TranslatorProps> = ({
                       {deepDiveData.significati.map((item, sIdx) => (
                         <div
                           key={sIdx}
-                          className="bg-[#1A1512] p-3.5 rounded-2xl border border-[#6B7C4F]/35 space-y-2 shadow-xs"
+                          className="bg-ground p-3.5 rounded-2xl border border-line/35 space-y-2 shadow-xs"
                         >
                           <div className="flex items-start gap-2.5">
-                            <span className="w-6 h-6 rounded-full bg-[#E8802F]/20 text-[#E8802F] border border-[#E8802F]/40 text-xs font-black flex items-center justify-center shrink-0 font-display">
+                            <span className="w-6 h-6 rounded-full bg-primary/20 text-primary border border-primary/40 text-xs font-black flex items-center justify-center shrink-0 font-display">
                               {sIdx + 1}
                             </span>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="text-sm sm:text-base font-black text-[#F2E8D5] font-display">
+                                <span className="text-sm sm:text-base font-black text-ink font-display">
                                   {item.traduzione}
                                 </span>
                                 {item.contesto && (
-                                  <span className="text-[11px] font-bold text-[#859966] bg-[#2B2622] px-2 py-0.5 rounded-md border border-[#6B7C4F]/30">
+                                  <span className="text-[11px] font-bold text-moss-ink bg-surface px-2 py-0.5 rounded-md border border-line/30">
                                     {item.contesto}
                                   </span>
                                 )}
                               </div>
                               {item.spiegazione && (
-                                <p className="text-xs text-[#F2E8D5]/80 font-medium mt-1 leading-relaxed">
+                                <p className="text-xs text-ink/80 font-medium mt-1 leading-relaxed">
                                   {item.spiegazione}
                                 </p>
                               )}
@@ -713,14 +713,14 @@ export const Translator: React.FC<TranslatorProps> = ({
                           </div>
 
                           {item.esempio && (
-                            <div className="bg-[#241D17] p-2.5 rounded-xl border border-[#6B7C4F]/20 text-xs space-y-0.5 ml-8">
+                            <div className="bg-ground p-2.5 rounded-xl border border-line/20 text-xs space-y-0.5 ml-8">
                               <div className="flex items-center justify-between gap-1.5">
-                                <p className="font-bold text-[#F2E8D5]">"{item.esempio}"</p>
+                                <p className="font-bold text-ink">"{item.esempio}"</p>
                                 {hasSpeech && (
                                   <button
                                     type="button"
                                     onClick={() => speakText(item.esempio, 'en-US')}
-                                    className="text-xs text-[#E8802F] hover:scale-110 cursor-pointer transition-all shrink-0"
+                                    className="text-xs text-primary hover:scale-110 cursor-pointer transition-all shrink-0"
                                     title="Ascolta esempio"
                                   >
                                     🔊
@@ -728,7 +728,7 @@ export const Translator: React.FC<TranslatorProps> = ({
                                 )}
                               </div>
                               {item.esempioTraduzione && (
-                                <p className="text-[#F2E8D5]/60 italic">"{item.esempioTraduzione}"</p>
+                                <p className="text-ink/60 italic">"{item.esempioTraduzione}"</p>
                               )}
                             </div>
                           )}
@@ -739,12 +739,12 @@ export const Translator: React.FC<TranslatorProps> = ({
                 )}
 
                 {/* Word Star Save Toggle Bar */}
-                <div className="bg-[#1A1512] p-3.5 rounded-2xl border border-[#6B7C4F]/30 flex items-center justify-between gap-3">
+                <div className="bg-ground p-3.5 rounded-2xl border border-line/30 flex items-center justify-between gap-3">
                   <div className="space-y-0.5">
-                    <span className="text-xs font-bold text-[#859966] uppercase font-display">
+                    <span className="text-xs font-bold text-moss-ink uppercase font-display">
                       Definizione
                     </span>
-                    <p className="text-sm sm:text-base font-semibold text-[#F2E8D5]">
+                    <p className="text-sm sm:text-base font-semibold text-ink">
                       {deepDiveData.definizione}
                     </p>
                   </div>
@@ -754,8 +754,8 @@ export const Translator: React.FC<TranslatorProps> = ({
                     onClick={toggleWordStar}
                     className={`p-2.5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col items-center justify-center shrink-0 ${
                       savedWordItem
-                        ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-                        : 'bg-[#2B2622] border-[#6B7C4F]/30 text-[#F2E8D5]/40 hover:border-[#E8802F] hover:text-[#E8802F]'
+                        ? 'bg-primary/20 border-primary text-primary'
+                        : 'bg-surface border-line/30 text-ink/40 hover:border-primary hover:text-primary'
                     } ${animateWordStar ? 'scale-125' : 'scale-100'}`}
                     title={savedWordItem ? 'Rimuovi dalla tana' : 'Salva in tana'}
                   >
@@ -768,11 +768,11 @@ export const Translator: React.FC<TranslatorProps> = ({
 
                 {/* Usage Note */}
                 {deepDiveData.nota_uso && (
-                  <div className="bg-[#1A1512] p-3.5 rounded-2xl border border-[#C99A3D]/40 space-y-1">
-                    <span className="text-xs font-black text-[#C99A3D] uppercase font-display">
+                  <div className="bg-ground p-3.5 rounded-2xl border border-reward/40 space-y-1">
+                    <span className="text-xs font-black text-reward-ink uppercase font-display">
                       Nota d'uso / Registro
                     </span>
-                    <p className="text-xs sm:text-sm text-[#F2E8D5]/85 font-medium leading-relaxed">
+                    <p className="text-xs sm:text-sm text-ink/85 font-medium leading-relaxed">
                       {deepDiveData.nota_uso}
                     </p>
                   </div>
@@ -781,31 +781,31 @@ export const Translator: React.FC<TranslatorProps> = ({
                 {/* Example Sentences */}
                 {deepDiveData.esempi && deepDiveData.esempi.length > 0 && (
                   <div className="space-y-2">
-                    <span className="text-xs font-bold text-[#859966] uppercase font-display">
+                    <span className="text-xs font-bold text-moss-ink uppercase font-display">
                       Frasi di esempio
                     </span>
                     <div className="space-y-2">
                       {deepDiveData.esempi.map((ex, idx) => (
-                        <div key={idx} className="bg-[#1A1512] p-3 rounded-xl border border-[#6B7C4F]/30 text-xs sm:text-sm space-y-1">
+                        <div key={idx} className="bg-ground p-3 rounded-xl border border-line/30 text-xs sm:text-sm space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <p className="font-semibold text-[#F2E8D5]">"{ex.en}"</p>
+                            <p className="font-semibold text-ink">"{ex.en}"</p>
                             {hasSpeech && (
                               <button
                                 type="button"
                                 onClick={() => speakText(ex.en, 'en-US')}
-                                className="text-xs text-[#E8802F] cursor-pointer hover:scale-110 transition-all shrink-0"
+                                className="text-xs text-primary cursor-pointer hover:scale-110 transition-all shrink-0"
                                 title="Ascolta frase"
                               >
                                 🔊
                               </button>
                             )}
                           </div>
-                          <p className="text-[#F2E8D5]/60 italic">"{ex.it}"</p>
+                          <p className="text-ink/60 italic">"{ex.it}"</p>
                         </div>
                       ))}
                     </div>
 
-                    <p className="text-[11px] text-[#F2E8D5]/40 italic pt-1">
+                    <p className="text-[11px] text-ink/40 italic pt-1">
                       * Le frasi di esempio sono generate per mostrare l'uso nel contesto.
                     </p>
                   </div>
@@ -827,24 +827,24 @@ export const Translator: React.FC<TranslatorProps> = ({
       {/* Phrase Deep Dive Modal / Bottom Sheet */}
       {selectedPhrase && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4 animate-in fade-in">
-          <div className="bg-[#2B2622] w-full max-w-lg rounded-t-3xl sm:rounded-3xl border-2 border-[#6B7C4F]/40 p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom-4 text-[#F2E8D5]">
+          <div className="bg-surface w-full max-w-lg rounded-t-3xl sm:rounded-3xl border-2 border-line/40 p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom-4 text-ink">
             {/* Header */}
-            <div className="flex items-start justify-between border-b border-[#6B7C4F]/20 pb-3">
+            <div className="flex items-start justify-between border-b border-line/20 pb-3">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-[#1A1512] rounded-full border-2 border-[#6B7C4F]/40 p-0.5 flex items-center justify-center overflow-hidden">
+                <div className="w-12 h-12 bg-ground rounded-full border-2 border-line/40 p-0.5 flex items-center justify-center overflow-hidden">
                   <Mascot pose="reading" size={44} />
                 </div>
                 <div>
-                  <span className="text-xs font-extrabold text-[#E8802F] uppercase tracking-wider font-display">
+                  <span className="text-xs font-extrabold text-primary uppercase tracking-wider font-display">
                     Approfondimento Espressione
                   </span>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-xl sm:text-2xl font-black font-display text-[#F2E8D5]">{selectedPhrase}</h3>
+                    <h3 className="text-xl sm:text-2xl font-black font-display text-ink">{selectedPhrase}</h3>
                     {hasSpeech && (
                       <button
                         type="button"
                         onClick={() => speakText(selectedPhrase, inputLangCode)}
-                        className="text-lg text-[#E8802F] hover:scale-110 cursor-pointer transition-all"
+                        className="text-lg text-primary hover:scale-110 cursor-pointer transition-all"
                         title="Ascolta frase"
                       >
                         🔊
@@ -855,7 +855,7 @@ export const Translator: React.FC<TranslatorProps> = ({
               </div>
               <button
                 onClick={() => setSelectedPhrase(null)}
-                className="text-[#F2E8D5]/50 hover:text-[#F2E8D5] text-xl font-bold p-1 cursor-pointer"
+                className="text-ink/50 hover:text-ink text-xl font-bold p-1 cursor-pointer"
               >
                 ✕
               </button>
@@ -864,32 +864,32 @@ export const Translator: React.FC<TranslatorProps> = ({
             {/* Content Loading */}
             {isLoadingPhraseDeepDive ? (
               <div className="flex items-center justify-center py-8 gap-3">
-                <div className="w-6 h-6 border-3 border-[#E8802F] border-t-transparent rounded-full animate-spin" />
-                <span className="text-sm font-bold text-[#F2E8D5] font-display">
+                <div className="w-6 h-6 border-3 border-primary border-t-transparent rounded-full animate-spin" />
+                <span className="text-sm font-bold text-ink font-display">
                   Analisi dell'espressione e contesto reale...
                 </span>
               </div>
             ) : phraseDeepDiveData ? (
               <div className="space-y-4">
                 {/* Phrase Badge & Main Star Save Toggle Bar */}
-                <div className="bg-[#1A1512] p-3.5 rounded-2xl border border-[#6B7C4F]/30 flex items-center justify-between gap-3">
+                <div className="bg-ground p-3.5 rounded-2xl border border-line/30 flex items-center justify-between gap-3">
                   <div className="space-y-1">
                     <span className={`inline-block text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full font-display ${
                       phraseDeepDiveData.tipo === 'idiomatico'
-                        ? 'bg-[#E8802F]/20 text-[#E8802F]'
-                        : 'bg-[#6B7C4F]/20 text-[#859966]'
+                        ? 'bg-primary/20 text-primary'
+                        : 'bg-moss/20 text-moss-ink'
                     }`}>
                       {phraseDeepDiveData.tipo === 'idiomatico' ? '✨ Espressione Idiomatica / Modo di dire' : '📖 Frase Letterale'}
                     </span>
                     <div className="flex items-center gap-2">
-                      <p className="text-sm sm:text-base font-bold text-[#F2E8D5]">
+                      <p className="text-sm sm:text-base font-bold text-ink">
                         {currentResult?.traduzione_principale || selectedPhrase}
                       </p>
                       {hasSpeech && currentResult?.traduzione_principale && (
                         <button
                           type="button"
                           onClick={() => speakText(currentResult.traduzione_principale, outputLangCode)}
-                          className="text-sm text-[#E8802F] cursor-pointer hover:scale-110 transition-all"
+                          className="text-sm text-primary cursor-pointer hover:scale-110 transition-all"
                           title="Ascolta traduzione"
                         >
                           🔊
@@ -903,8 +903,8 @@ export const Translator: React.FC<TranslatorProps> = ({
                     onClick={toggleMainStar}
                     className={`p-2.5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col items-center justify-center shrink-0 ${
                       savedMainItem
-                        ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-                        : 'bg-[#2B2622] border-[#6B7C4F]/30 text-[#F2E8D5]/40 hover:border-[#E8802F] hover:text-[#E8802F]'
+                        ? 'bg-primary/20 border-primary text-primary'
+                        : 'bg-surface border-line/30 text-ink/40 hover:border-primary hover:text-primary'
                     } ${animateMainStar ? 'scale-125' : 'scale-100'}`}
                     title={savedMainItem ? 'Rimuovi dalla tana' : 'Salva in tana'}
                   >
@@ -917,11 +917,11 @@ export const Translator: React.FC<TranslatorProps> = ({
 
                 {/* Usage Note / Quando si usa */}
                 {phraseDeepDiveData.quando_si_usa && (
-                  <div className="bg-[#1A1512] p-3.5 rounded-2xl border border-[#C99A3D]/40 space-y-1">
-                    <span className="text-xs font-black text-[#C99A3D] uppercase font-display">
+                  <div className="bg-ground p-3.5 rounded-2xl border border-reward/40 space-y-1">
+                    <span className="text-xs font-black text-reward-ink uppercase font-display">
                       Quando e come si usa (Contesto e Registro)
                     </span>
-                    <p className="text-xs sm:text-sm text-[#F2E8D5]/85 font-medium leading-relaxed">
+                    <p className="text-xs sm:text-sm text-ink/85 font-medium leading-relaxed">
                       {phraseDeepDiveData.quando_si_usa}
                     </p>
                   </div>
@@ -930,31 +930,31 @@ export const Translator: React.FC<TranslatorProps> = ({
                 {/* Example Sentences */}
                 {phraseDeepDiveData.esempi && phraseDeepDiveData.esempi.length > 0 && (
                   <div className="space-y-2">
-                    <span className="text-xs font-bold text-[#859966] uppercase font-display">
+                    <span className="text-xs font-bold text-moss-ink uppercase font-display">
                       Frasi di esempio reali
                     </span>
                     <div className="space-y-2">
                       {phraseDeepDiveData.esempi.map((ex, idx) => (
-                        <div key={idx} className="bg-[#1A1512] p-3 rounded-xl border border-[#6B7C4F]/30 text-xs sm:text-sm space-y-1">
+                        <div key={idx} className="bg-ground p-3 rounded-xl border border-line/30 text-xs sm:text-sm space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <p className="font-semibold text-[#F2E8D5]">"{ex.en}"</p>
+                            <p className="font-semibold text-ink">"{ex.en}"</p>
                             {hasSpeech && (
                               <button
                                 type="button"
                                 onClick={() => speakText(ex.en, 'en-US')}
-                                className="text-xs text-[#E8802F] cursor-pointer hover:scale-110 transition-all shrink-0"
+                                className="text-xs text-primary cursor-pointer hover:scale-110 transition-all shrink-0"
                                 title="Ascolta frase"
                               >
                                 🔊
                               </button>
                             )}
                           </div>
-                          <p className="text-[#F2E8D5]/60 italic">"{ex.it}"</p>
+                          <p className="text-ink/60 italic">"{ex.it}"</p>
                         </div>
                       ))}
                     </div>
 
-                    <p className="text-[11px] text-[#F2E8D5]/40 italic pt-1">
+                    <p className="text-[11px] text-ink/40 italic pt-1">
                       * Le frasi di esempio mostrano l'uso reale dell'espressione in contesto.
                     </p>
                   </div>

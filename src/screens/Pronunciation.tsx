@@ -1,15 +1,22 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Lightbulb, Mic, Play, RotateCcw, Square, Turtle, Volume2, X } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
 import { UserProfile, VocabItem } from '../types';
-import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../data/languages';
+import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { playSound } from '../services/sound';
-import { getTranslation } from '../i18n/translations';
+import { assessPronunciation, fetchPronunciationPack, PronunciationAssessment, PronunciationInfo } from '../services/reviewApi';
+import { canRecord, canSpeak, prepareRecording, speak, stopSpeaking } from '../services/speech';
+import { viewOf } from '../engine/distractors';
+import { shuffle } from '../engine/text';
+import { TailProgress } from '../ui/TailRings';
 
 interface PronunciationProps {
   userProfile: UserProfile;
   vocabItems: VocabItem[];
   onSessionComplete: (acornsEarned: number) => void;
   onBack: () => void;
+  /** Lets the screen keep the phonetics it fetched on the word, so they are asked for only once. */
+  onSaveVocabItem?: (item: VocabItem) => void;
   t?: (key: string, params?: Record<string, string | number>) => string;
 }
 
@@ -65,28 +72,32 @@ const FALLBACK_VOCAB: Record<string, { term: string; translation: string; exampl
   ],
 };
 
-function speakText(text: string, targetLangCode: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    const langMap: Record<string, string> = {
-      en: 'en-US',
-      es: 'es-ES',
-      fr: 'fr-FR',
-      de: 'de-DE',
-      it: 'it-IT',
-      pt: 'pt-PT',
-      ja: 'ja-JP',
-      zh: 'zh-CN',
-      ru: 'ru-RU',
-    };
-    utterance.lang = langMap[targetLangCode] || `${targetLangCode}-${targetLangCode.toUpperCase()}`;
-    utterance.rate = 0.88; // clear speed
-    window.speechSynthesis.speak(utterance);
-  } catch (e) {
-    console.error('Speech synthesis error:', e);
-  }
+interface PracticeItem {
+  id: string;
+  term: string;
+  translation: string;
+  example: string;
+  /** Present when the word comes from the learner's den (and can be updated). */
+  source?: VocabItem;
+}
+
+type Step = 'ready' | 'recording' | 'analysing' | 'result' | 'silent' | 'manual';
+
+const SESSION_SIZE = 10;
+const PASS_SCORE = 75;
+const ACORNS_PER_PASS = 4;
+
+function scoreLabel(score: number): string {
+  if (score >= 90) return 'Quasi da madrelingua';
+  if (score >= PASS_SCORE) return 'Chiaro, con un po\u2019 di accento';
+  if (score >= 50) return 'Si capisce, ma alcuni suoni sono sbagliati';
+  return 'Difficile da capire: riproviamo';
+}
+
+function scoreTone(score: number): { panel: string; number: string } {
+  if (score >= PASS_SCORE) return { panel: 'bg-ok-soft', number: 'text-ok-ink' };
+  if (score >= 50) return { panel: 'bg-reward-soft', number: 'text-reward-ink' };
+  return { panel: 'bg-bad-soft', number: 'text-bad-ink' };
 }
 
 export const Pronunciation: React.FC<PronunciationProps> = ({
@@ -94,264 +105,244 @@ export const Pronunciation: React.FC<PronunciationProps> = ({
   vocabItems,
   onSessionComplete,
   onBack,
-  t,
+  onSaveVocabItem,
 }) => {
-  const tr = (key: string, params?: Record<string, string | number>) =>
-    t ? t(key, params) : getTranslation(key, null, params);
-
   const targetLang = userProfile.activeProfileId || 'en';
   const nativeLang = userProfile.nativeLanguage || 'it';
-  const targetInfo = TARGET_LANGUAGES.find((l) => l.code === targetLang);
-  const nativeInfo = NATIVE_LANGUAGES.find((l) => l.code === nativeLang);
-  const targetName = targetInfo ? targetInfo.name : targetLang.toUpperCase();
+  const foreignName = (TARGET_LANGUAGES.find((l) => l.code === targetLang)?.name || 'inglese').toLowerCase();
+  const nativeName = (NATIVE_LANGUAGES.find((l) => l.code === nativeLang)?.name || 'italiano').toLowerCase();
+  const micOk = useMemo(() => canRecord(), []);
+  const speechOk = useMemo(() => canSpeak(), []);
 
-  // Session items pool setup
-  const [sessionPool, setSessionPool] = useState<{ id: string; term: string; translation: string; example: string }[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [successCount, setSuccessCount] = useState(0);
-  const [isFinished, setIsFinished] = useState(false);
+  // Ten words: the learner's own first (weakest boxes first), topped up with a starter list.
+  const [pool] = useState<PracticeItem[]>(() => {
+    const own = shuffle<VocabItem>(vocabItems)
+      .sort((a, b) => a.box - b.box)
+      .slice(0, SESSION_SIZE)
+      .map((item) => {
+        const view = viewOf(item, nativeLang);
+        return { id: item.id, term: view.foreign, translation: view.native, example: view.exampleForeign, source: item };
+      });
+    const extra = shuffle(FALLBACK_VOCAB[targetLang] || FALLBACK_VOCAB.en)
+      .slice(0, Math.max(0, SESSION_SIZE - own.length))
+      .map((fb, i) => ({ id: `starter_${i}`, term: fb.term, translation: fb.translation, example: fb.example }));
+    return shuffle([...own, ...extra]);
+  });
 
-  // Audio recording state
-  const [isRecording, setIsRecording] = useState(false);
-  const [userAudioUrl, setUserAudioUrl] = useState<string | null>(null);
-  const [micPermissionDenied, setMicPermissionDenied] = useState(false);
-  const [micSupported, setMicSupported] = useState(true);
+  const [index, setIndex] = useState(0);
+  const [sentenceMode, setSentenceMode] = useState(false);
+  const [step, setStep] = useState<Step>('ready');
+  const [info, setInfo] = useState<Record<string, PronunciationInfo>>(() => {
+    const known: Record<string, PronunciationInfo> = {};
+    vocabItems.forEach((v) => {
+      if (v.ipa || v.pronunciationTip) known[v.id] = { ipa: v.ipa || '', tip: v.pronunciationTip || '' };
+    });
+    return known;
+  });
+  const [assessment, setAssessment] = useState<PronunciationAssessment | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [micDenied, setMicDenied] = useState(false);
+  const [scores, setScores] = useState<Record<string, number>>({});
+  const [finished, setFinished] = useState(false);
 
-  // Speech recognition optional helper badge
-  const [recognitionFeedback, setRecognitionFeedback] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const attemptRef = useRef(0);
 
-  // Refs
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const userAudioRef = useRef<HTMLAudioElement | null>(null);
-  const recognitionRef = useRef<any>(null);
+  const current = pool[index];
+  const practiceText = current ? (sentenceMode && current.example ? current.example : current.term) : '';
 
-  // Build 10-item session pool on mount or targetLang change
+  // Phonetics and a tip for every word, in one request; saved on the word for next time.
   useEffect(() => {
-    let pool: { id: string; term: string; translation: string; example: string }[] = [];
-    const tanaMatching = vocabItems.filter(
-      (item) => item.targetLang === targetLang || item.sourceLang === targetLang || !item.targetLang
-    );
-
-    if (tanaMatching.length > 0) {
-      // Shuffle & pick up to 10
-      const shuffled = [...tanaMatching].sort(() => Math.random() - 0.5);
-      pool = shuffled.slice(0, 10).map((item) => ({
-        id: item.id,
-        term: item.term,
-        translation: item.translation,
-        example: item.exampleSource || item.exampleTranslation || '',
-      }));
-    }
-
-    // Fill remaining if less than 10 using fallback
-    if (pool.length < 10) {
-      const fallbackList = FALLBACK_VOCAB[targetLang] || FALLBACK_VOCAB.en;
-      const needed = 10 - pool.length;
-      const shuffledFallback = [...fallbackList].sort(() => Math.random() - 0.5);
-      const added = shuffledFallback.slice(0, needed).map((fb, idx) => ({
-        id: `fb_${idx}_${Date.now()}`,
-        term: fb.term,
-        translation: fb.translation,
-        example: fb.example,
-      }));
-      pool = [...pool, ...added];
-    }
-
-    setSessionPool(pool);
-    setCurrentIndex(0);
-    setSuccessCount(0);
-    setIsFinished(false);
-    setUserAudioUrl(null);
-  }, [targetLang, vocabItems]);
-
-  // Check MediaRecorder browser support
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-        setMicSupported(false);
+    const missing = pool.filter((p) => !info[p.id]);
+    if (!missing.length) return;
+    let alive = true;
+    fetchPronunciationPack(
+      missing.map((p) => ({ id: p.id, term: p.term })),
+      foreignName,
+      nativeName
+    ).then((pack) => {
+      if (!alive || !Object.keys(pack).length) return;
+      setInfo((prev) => ({ ...prev, ...pack }));
+      if (onSaveVocabItem) {
+        pool.forEach((p) => {
+          const got = pack[p.id];
+          if (p.source && got && (got.ipa || got.tip)) {
+            onSaveVocabItem({
+              ...p.source,
+              ...(got.ipa ? { ipa: got.ipa } : {}),
+              ...(got.tip ? { pronunciationTip: got.tip } : {}),
+            });
+          }
+        });
       }
-    }
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Cleanup object URLs on unmount or URL change to prevent memory leaks
-  useEffect(() => {
-    return () => {
-      if (userAudioUrl) {
-        URL.revokeObjectURL(userAudioUrl);
-      }
-    };
-  }, [userAudioUrl]);
+  useEffect(
+    () => () => {
+      stopSpeaking();
+      if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+      const rec = recorderRef.current;
+      if (rec && rec.state !== 'inactive') rec.stop();
+    },
+    []
+  );
 
-  const currentItem = sessionPool[currentIndex];
+  useEffect(
+    () => () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+    },
+    [audioUrl]
+  );
 
-  const handleSpeakModel = () => {
-    if (!currentItem) return;
-    speakText(currentItem.term, targetLang);
+  const resetAttempt = () => {
+    attemptRef.current += 1;
+    setAssessment(null);
+    setAudioUrl(null);
+    setStep('ready');
   };
 
-  const handleStartRecording = async () => {
-    if (!micSupported) return;
+  const listen = (rate?: number) => speak(practiceText, targetLang, { rate });
 
-    // Reset previous recording
-    if (userAudioUrl) {
-      URL.revokeObjectURL(userAudioUrl);
-      setUserAudioUrl(null);
-    }
-    setRecognitionFeedback(null);
-    audioChunksRef.current = [];
-
+  const startRecording = async () => {
+    if (!micOk || step === 'recording' || step === 'analysing') return;
+    stopSpeaking();
+    resetAttempt();
+    const attempt = attemptRef.current;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+      });
       const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
+      recorderRef.current = recorder;
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
       };
-
-      recorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        const audioUrl = URL.createObjectURL(audioBlob);
-        setUserAudioUrl(audioUrl);
-
-        // Stop stream tracks
+      recorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
+        if (attempt !== attemptRef.current) return;
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        setAudioUrl(URL.createObjectURL(blob));
+        setStep('analysing');
 
-        // Autoplay sequence: first model speech, then user audio
-        handleSpeakModel();
-        setTimeout(() => {
-          if (userAudioRef.current) {
-            userAudioRef.current.play().catch(() => {});
-          }
-        }, 1800);
-      };
-
-      // Optional Speech Recognition helper if browser supports it (e.g. Chrome)
-      const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SpeechRec) {
-        try {
-          const rec = new SpeechRec();
-          rec.lang = targetLang === 'en' ? 'en-US' : targetLang === 'es' ? 'es-ES' : targetLang === 'fr' ? 'fr-FR' : targetLang === 'de' ? 'de-DE' : targetLang;
-          rec.continuous = false;
-          rec.interimResults = false;
-          rec.onresult = (e: any) => {
-            const transcript = e.results[0][0]?.transcript || '';
-            const cleanTrans = transcript.trim().toLowerCase();
-            const cleanTerm = currentItem.term.trim().toLowerCase();
-            if (cleanTrans.includes(cleanTerm) || cleanTerm.includes(cleanTrans)) {
-              setRecognitionFeedback(tr('pronunciation.precisionHigh'));
-            } else {
-              setRecognitionFeedback(tr('pronunciation.recognizedAs', { transcript }));
-            }
-          };
-          rec.start();
-          recognitionRef.current = rec;
-        } catch (e) {
-          // Ignore speech recognition errors silently
+        const prepared = await prepareRecording(blob);
+        if (attempt !== attemptRef.current) return;
+        if (prepared && prepared.peak < 0.02) {
+          setStep('silent');
+          return;
         }
-      }
-
+        const result = prepared ? await assessPronunciation(prepared.wavBase64, practiceText, foreignName, nativeName) : null;
+        if (attempt !== attemptRef.current) return;
+        if (!result) {
+          // No verdict available (offline or service down): compare by ear, as before.
+          setStep('manual');
+          return;
+        }
+        if (!result.audible) {
+          setStep('silent');
+          return;
+        }
+        setAssessment(result);
+        setStep('result');
+        playSound(result.score >= PASS_SCORE ? 'correct' : 'review');
+        setScores((prev) => ({ ...prev, [current.id]: Math.max(prev[current.id] ?? 0, result.score) }));
+      };
       recorder.start();
-      setIsRecording(true);
-      setMicPermissionDenied(false);
-    } catch (e) {
-      console.warn('Microphone permission denied or error:', e);
-      setMicPermissionDenied(true);
-      setIsRecording(false);
+      setMicDenied(false);
+      setStep('recording');
+      // Nobody needs more than this for a word or a short sentence.
+      stopTimerRef.current = setTimeout(stopRecording, sentenceMode ? 12000 : 6000);
+    } catch {
+      setMicDenied(true);
+      setStep('ready');
     }
   };
 
-  const handleStopRecording = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-    }
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch (e) {}
-    }
-    setIsRecording(false);
+  const stopRecording = () => {
+    if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+    const rec = recorderRef.current;
+    if (rec && rec.state !== 'inactive') rec.stop();
   };
 
-  const handleSelfEval = (success: boolean) => {
-    if (userAudioUrl) {
-      URL.revokeObjectURL(userAudioUrl);
-      setUserAudioUrl(null);
+  const next = (manualScore?: number) => {
+    stopSpeaking();
+    const finalScores = manualScore === undefined ? scores : { ...scores, [current.id]: Math.max(scores[current.id] ?? 0, manualScore) };
+    if (manualScore !== undefined) {
+      setScores(finalScores);
+      playSound(manualScore >= PASS_SCORE ? 'correct' : 'review');
     }
-    setRecognitionFeedback(null);
-
-    if (success) {
-      setSuccessCount((prev) => prev + 1);
-      playSound('correct');
+    if (index + 1 < pool.length) {
+      setIndex(index + 1);
+      resetAttempt();
     } else {
-      playSound('review');
-    }
-
-    if (currentIndex + 1 < sessionPool.length) {
-      setCurrentIndex((prev) => prev + 1);
-    } else {
-      setIsFinished(true);
+      const passed = (Object.values(finalScores) as number[]).filter((s) => s >= PASS_SCORE).length;
+      setFinished(true);
       playSound('sessionComplete');
-      const earned = (successCount + (success ? 1 : 0)) * 4;
-      onSessionComplete(earned);
+      onSessionComplete(passed * ACORNS_PER_PASS);
     }
   };
 
-  const handleRestartSession = () => {
-    setCurrentIndex(0);
-    setSuccessCount(0);
-    setIsFinished(false);
-    setUserAudioUrl(null);
-    setRecognitionFeedback(null);
+  const restart = () => {
+    setIndex(0);
+    setScores({});
+    setFinished(false);
+    resetAttempt();
   };
 
-  // Render Finished Summary Screen
-  if (isFinished) {
-    const totalEarned = successCount * 4;
+  /* ---------- Summary ---------- */
+
+  if (finished) {
+    const passed = (Object.values(scores) as number[]).filter((s) => s >= PASS_SCORE).length;
+    const toRedo = pool.filter((p) => (scores[p.id] ?? 0) < PASS_SCORE);
     return (
-      <div className="p-4 sm:p-6 max-w-lg mx-auto text-center space-y-6 pt-8 animate-fade-in pb-28">
-        <Mascot pose="happy" size={120} speechBubble={tr('pronunciation.mascotFinished')} />
-
-        <div className="bento-card space-y-5 border-2 border-[#6B7C4F]/40 bg-[#2B2622]">
-          <h2 className="text-2xl font-extrabold font-display text-[#F2E8D5]">
-            {tr('pronunciation.finishedTitle')}
-          </h2>
-
-          <div className="grid grid-cols-2 gap-3 py-1">
-            <div className="bg-[#1A1512] p-4 rounded-2xl border border-[#6B7C4F]/30">
-              <div className="text-3xl font-black font-display text-[#859966]">
-                {successCount} / {sessionPool.length}
-              </div>
-              <div className="text-xs text-[#F2E8D5]/70 font-medium mt-1">{tr('pronunciation.successfulCount')}</div>
-            </div>
-
-            <div className="bg-[#1A1512] p-4 rounded-2xl border border-[#C99A3D]/30">
-              <div className="text-3xl font-black font-display text-[#E8802F]">
-                +{totalEarned} 🌰
-              </div>
-              <div className="text-xs text-[#F2E8D5]/70 font-medium mt-1">{tr('pronunciation.earnedAcorns')}</div>
-            </div>
-          </div>
-
-          <p className="text-xs text-[#F2E8D5]/80 leading-relaxed font-medium">
-            {tr('pronunciation.finishedTip')}
+      <div className="max-w-xl mx-auto pb-10">
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+          <Mascot pose="happy" size={150} variant="blend" className="mx-auto" />
+          <h1 className="text-[1.75rem] leading-tight font-bold mt-1">Sessione finita</h1>
+          <p className="opacity-75 mt-1">
+            {passed} su {pool.length} dette bene, {passed * ACORNS_PER_PASS} ghiande in più.
           </p>
-
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
-            <button
-              onClick={handleRestartSession}
-              className="btn-zucca flex-1 py-3 text-sm font-bold font-display"
-            >
-              🔄 {tr('pronunciation.restartSession')}
+        </header>
+        <div className="px-5 mt-6 space-y-6">
+          {toRedo.length > 0 && (
+            <section>
+              <h2 className="text-lg font-bold mb-2">Da riprovare</h2>
+              <ul className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card">
+                {toRedo.map((p) => (
+                  <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-word text-lg font-semibold leading-tight">{p.term}</span>
+                      {info[p.id]?.ipa && <span className="block text-sm text-muted">{info[p.id].ipa}</span>}
+                    </span>
+                    {speechOk && (
+                      <button
+                        type="button"
+                        onClick={() => speak(p.term, targetLang)}
+                        className="shrink-0 w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer"
+                        aria-label={`Ascolta ${p.term}`}
+                      >
+                        <Volume2 className="w-5 h-5" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <div className="space-y-2.5">
+            <button type="button" onClick={restart} className="btn-zucca w-full text-base">
+              Rifai le stesse parole
             </button>
-            <button
-              onClick={onBack}
-              className="btn-secondary flex-1 py-3 text-sm"
-            >
-              🏠 {tr('pronunciation.backToTana')}
+            <button type="button" onClick={onBack} className="btn-secondary w-full text-base">
+              Torna a oggi
             </button>
           </div>
         </div>
@@ -359,167 +350,219 @@ export const Pronunciation: React.FC<PronunciationProps> = ({
     );
   }
 
-  if (!currentItem) {
+  if (!current) {
     return (
-      <div className="p-6 text-center max-w-md mx-auto pt-12 space-y-4">
-        <Mascot pose="thinking" size={90} />
-        <p className="text-sm font-bold text-[#F2E8D5]">{tr('pronunciation.loading')}</p>
+      <div className="min-h-dvh flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <Mascot pose="thinking" size={110} />
+        <p className="font-bold">Non ci sono parole da pronunciare.</p>
+        <button type="button" onClick={onBack} className="btn-secondary">
+          Torna a oggi
+        </button>
       </div>
     );
   }
 
+  const details = info[current.id];
+  const tone = assessment ? scoreTone(assessment.score) : null;
+  const wordSize = practiceText.length <= 14 ? 'text-[2.5rem]' : practiceText.length <= 32 ? 'text-3xl' : 'text-2xl';
+
   return (
-    <div className="p-4 sm:p-6 max-w-xl mx-auto space-y-6 pb-28">
-      {/* Top Header */}
-      <div className="flex items-center justify-between border-b border-[#6B7C4F]/25 pb-3">
+    <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),1.25rem)]">
+      <div className="flex items-center gap-3 h-12">
         <button
+          type="button"
           onClick={onBack}
-          className="text-xs font-bold text-[#859966] hover:text-[#E8802F] font-display flex items-center gap-1 cursor-pointer transition-colors"
+          className="shrink-0 w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+          aria-label="Esci dalla pronuncia"
         >
-          ← {tr('pronunciation.backToTana')}
+          <X className="w-6 h-6" />
         </button>
-        <span className="text-xs font-bold font-display text-[#E8802F] bg-[#1A1512] border border-[#E8802F]/30 px-3 py-1 rounded-full">
-          {tr('pronunciation.exerciseProgress', { current: currentIndex + 1, total: sessionPool.length })}
+        <TailProgress value={index / pool.length} className="flex-1" label="Avanzamento della sessione" />
+        <span className="shrink-0 text-sm font-bold tabular-nums text-muted">
+          {index + 1}/{pool.length}
         </span>
       </div>
 
-      {/* Raccoon Explanation Banner */}
-      <div className="bento-card flex items-start sm:items-center gap-4 bg-[#1A1512] border border-[#6B7C4F]/30 p-4">
-        <div className="shrink-0">
-          <Mascot pose="greeting" size={65} />
-        </div>
-        <div>
-          <h1 className="text-lg font-extrabold font-display text-[#F2E8D5]">{tr('pronunciation.bannerTitle')}</h1>
-          <p className="text-xs text-[#F2E8D5]/80 leading-relaxed font-medium mt-0.5">
-            "{tr('pronunciation.bannerSpeech')}"
-          </p>
-        </div>
+      {/* Word or sentence */}
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-ink/6 mt-3" role="tablist" aria-label="Cosa pronunciare">
+        {[
+          { sentence: false, label: 'Parola' },
+          { sentence: true, label: 'Frase' },
+        ].map(({ sentence, label }) => (
+          <button
+            key={label}
+            type="button"
+            role="tab"
+            aria-selected={sentenceMode === sentence}
+            disabled={sentence && !current.example}
+            onClick={() => {
+              setSentenceMode(sentence);
+              resetAttempt();
+            }}
+            className={`h-10 rounded-xl text-sm font-bold cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+              sentenceMode === sentence ? 'bg-surface shadow-card text-ink' : 'text-muted'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      {/* Active Pronunciation Card */}
-      <div className="bento-card space-y-6 border-2 border-[#6B7C4F]/30 shadow-sm relative">
-        {/* Progress bar */}
-        <div className="w-full bg-[#1A1512] h-2.5 rounded-full overflow-hidden border border-[#6B7C4F]/20">
-          <div
-            className="bg-[#E8802F] h-full transition-all duration-300 rounded-full"
-            style={{ width: `${((currentIndex + 1) / sessionPool.length) * 100}%` }}
-          />
-        </div>
+      <div key={`${current.id}_${sentenceMode}`} className="pt-6 animate-fade-in">
+        <p className={`font-word font-semibold leading-[1.15] text-pretty break-words ${wordSize}`} lang={targetLang}>
+          {practiceText}
+        </p>
+        {!sentenceMode && details?.ipa && <p className="text-xl text-muted mt-1.5">{details.ipa}</p>}
+        <p className="text-muted mt-1.5">{sentenceMode && current.example ? `${current.term}: ${current.translation}` : current.translation}</p>
 
-        {/* Display Term */}
-        <div className="text-center space-y-2 py-2">
-          <span className="badge-leaf">{tr('pronunciation.langLabel', { lang: targetName })}</span>
-          <h2 className="text-3xl sm:text-4xl font-black font-display text-[#F2E8D5]">
-            {currentItem.term}
-          </h2>
-          <p className="text-sm sm:text-base text-[#859966] font-bold">
-            {currentItem.translation}
-          </p>
-          {currentItem.example && (
-            <p className="text-xs sm:text-sm text-[#F2E8D5]/70 italic max-w-md mx-auto pt-1 font-medium">
-              "{currentItem.example}"
-            </p>
-          )}
-        </div>
-
-        {/* Audio Action Buttons */}
-        <div className="space-y-3 pt-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* 1. Model Audio Button */}
-            <button
-              onClick={handleSpeakModel}
-              className="py-3.5 px-4 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/40 hover:bg-[#2B2622] hover:border-[#E8802F] text-[#F2E8D5] font-bold font-display text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs"
-            >
-              <span>🔊</span>
-              <span>{tr('pronunciation.listenModel')}</span>
+        {speechOk && (
+          <div className="flex items-center gap-2.5 mt-5">
+            <button type="button" onClick={() => listen()} className="btn-secondary flex-1 gap-2 text-sm">
+              <Volume2 className="w-5 h-5" />
+              Ascolta
             </button>
+            <button type="button" onClick={() => listen(0.6)} className="btn-secondary flex-1 gap-2 text-sm">
+              <Turtle className="w-5 h-5" />
+              Lento
+            </button>
+          </div>
+        )}
 
-            {/* 2. Recording Button */}
-            {!micSupported || micPermissionDenied ? (
-              <button
-                disabled
-                className="py-3.5 px-4 rounded-2xl bg-[#1A1512] border-2 border-gray-700 text-gray-500 font-bold font-display text-xs flex items-center justify-center gap-2 cursor-not-allowed"
-                title={tr('pronunciation.micUnavailableTitle')}
-              >
-                <span>🎙️</span>
-                <span>{tr('pronunciation.micUnavailable')}</span>
-              </button>
-            ) : isRecording ? (
-              <button
-                onClick={handleStopRecording}
-                className="py-3.5 px-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold font-display text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md animate-pulse"
-              >
-                <span className="w-3 h-3 rounded-full bg-white animate-ping" />
-                <span>⏹️ {tr('pronunciation.stopRecording')}</span>
-              </button>
-            ) : (
-              <button
-                onClick={handleStartRecording}
-                className="btn-zucca py-3.5 px-4 text-sm flex items-center justify-center gap-2"
-              >
-                <span>🎙️</span>
-                <span>{tr('pronunciation.startRecording')}</span>
+        {details?.tip && step !== 'result' && (
+          <p className="flex gap-2.5 mt-5 text-sm leading-snug bg-reward-soft text-ink rounded-2xl p-3.5">
+            <Lightbulb className="w-5 h-5 shrink-0 text-reward-ink" />
+            <span>{details.tip}</span>
+          </p>
+        )}
+      </div>
+
+      {/* Verdict */}
+      <div className="flex-1 flex flex-col justify-end py-4 min-h-4">
+        {step === 'result' && assessment && tone && (
+          <div role="status" className={`rounded-2xl p-4 animate-rise ${tone.panel}`}>
+            <div className="flex items-center gap-4">
+              <p className={`text-5xl font-bold tabular-nums leading-none ${tone.number}`}>{assessment.score}</p>
+              <p className="font-bold leading-snug text-ink">{scoreLabel(assessment.score)}</p>
+            </div>
+            {assessment.words.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5 mt-3">
+                {assessment.words.map((w, i) => (
+                  <li
+                    key={`${w.word}_${i}`}
+                    className={`px-2.5 py-1 rounded-lg font-word font-semibold ${
+                      w.ok ? 'bg-surface/70 text-ink' : 'bg-bad text-white'
+                    }`}
+                  >
+                    {w.word}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {assessment.words.some((w) => !w.ok && w.note) && (
+              <ul className="mt-2.5 space-y-1 text-sm text-ink">
+                {assessment.words
+                  .filter((w) => !w.ok && w.note)
+                  .map((w, i) => (
+                    <li key={`${w.word}_note_${i}`}>
+                      <span className="font-word font-semibold">{w.word}</span>: {w.note}
+                    </li>
+                  ))}
+              </ul>
+            )}
+            {assessment.heard && (
+              <p className="text-sm text-muted mt-2.5">
+                Ho sentito: <span className="font-word italic">{assessment.heard}</span>
+              </p>
+            )}
+            {assessment.tip && <p className="text-sm text-ink mt-1.5">{assessment.tip}</p>}
+          </div>
+        )}
+
+        {step === 'silent' && (
+          <div role="status" className="rounded-2xl p-4 bg-reward-soft text-ink animate-rise">
+            <p className="font-bold">Non ho sentito niente</p>
+            <p className="text-sm mt-1">Avvicina il telefono alla bocca e riprova. Se il microfono è bloccato, controlla i permessi del browser.</p>
+          </div>
+        )}
+
+        {step === 'manual' && (
+          <div role="status" className="rounded-2xl p-4 bg-surface border border-edge animate-rise">
+            <p className="font-bold">Adesso non riesco a darti il voto</p>
+            <p className="text-sm text-muted mt-1">Il servizio che ascolta la registrazione non risponde. Confrontati a orecchio con il modello e decidi tu.</p>
+          </div>
+        )}
+
+        {step === 'analysing' && (
+          <div role="status" className="rounded-2xl p-4 bg-surface border border-edge flex items-center gap-3">
+            <span className="w-5 h-5 border-[3px] border-primary border-t-transparent rounded-full animate-spin" />
+            <p className="font-bold">Ascolto la registrazione…</p>
+          </div>
+        )}
+
+        {micDenied && (
+          <p role="alert" className="rounded-2xl p-4 bg-bad-soft text-bad-ink text-sm font-medium">
+            Il microfono è bloccato. Consenti l'accesso al microfono dalle impostazioni del browser e riprova.
+          </p>
+        )}
+      </div>
+
+      {audioUrl && <audio ref={audioRef} src={audioUrl} className="hidden" />}
+
+      {/* Actions */}
+      {step === 'result' || step === 'manual' || step === 'silent' ? (
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2.5">
+            {audioUrl && (
+              <button type="button" onClick={() => audioRef.current?.play().catch(() => {})} className="btn-secondary flex-1 gap-2 text-sm">
+                <Play className="w-5 h-5" />
+                Riascoltati
               </button>
             )}
+            <button type="button" onClick={startRecording} className="btn-secondary flex-1 gap-2 text-sm">
+              <RotateCcw className="w-5 h-5" />
+              Riprova
+            </button>
           </div>
-
-          {/* User Recording Playback & Replay Controls */}
-          {userAudioUrl && (
-            <div className="p-4 rounded-2xl bg-[#1A1512] border border-[#6B7C4F]/30 space-y-3 animate-fade-in text-center">
-              <audio ref={userAudioRef} src={userAudioUrl} className="hidden" />
-              <div className="text-xs font-bold text-[#F2E8D5] flex items-center justify-center gap-2">
-                <span>🎧 {tr('pronunciation.recordingReady')}</span>
-              </div>
-              <div className="flex items-center justify-center gap-2 flex-wrap">
-                <button
-                  onClick={handleSpeakModel}
-                  className="py-2 px-3.5 rounded-xl bg-[#2B2622] border border-[#6B7C4F]/30 text-xs font-bold text-[#F2E8D5] hover:border-[#E8802F] flex items-center gap-1.5 cursor-pointer shadow-xs"
-                >
-                  <span>🔊 {tr('pronunciation.replayModel')}</span>
-                </button>
-                <button
-                  onClick={() => userAudioRef.current?.play()}
-                  className="py-2 px-3.5 rounded-xl bg-[#6B7C4F] text-[#1A1512] text-xs font-extrabold font-display hover:bg-[#859966] flex items-center gap-1.5 cursor-pointer shadow-xs"
-                >
-                  <span>🎧 {tr('pronunciation.replayUser')}</span>
-                </button>
-              </div>
-
-              {/* Optional Speech Recognition feedback badge if present */}
-              {recognitionFeedback && (
-                <div className="text-[11px] font-medium text-[#F2E8D5]/90 bg-[#2B2622] p-2 rounded-xl border border-[#6B7C4F]/30">
-                  {recognitionFeedback}
-                </div>
-              )}
+          {step === 'manual' ? (
+            <div className="flex items-center gap-2.5">
+              <button type="button" onClick={() => next(40)} className="btn-secondary flex-1 text-sm">
+                Da rifare
+              </button>
+              <button type="button" onClick={() => next(80)} className="btn-zucca flex-1 text-base">
+                L'ho detta bene
+              </button>
             </div>
+          ) : (
+            <button type="button" onClick={() => next()} className="btn-zucca w-full text-base">
+              {index + 1 < pool.length ? 'Avanti' : 'Finisci'}
+            </button>
           )}
-
-          {/* Self-Evaluation Section */}
-          <div className="border-t border-[#6B7C4F]/20 pt-4 space-y-2">
-            <label className="block text-center text-xs font-extrabold text-[#F2E8D5] uppercase tracking-wider font-display">
-              {tr('pronunciation.selfEvalTitle')}
-            </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <button
-                onClick={() => handleSelfEval(true)}
-                className="py-3 px-4 rounded-2xl bg-[#6B7C4F] hover:bg-[#586740] text-white font-extrabold font-display text-xs sm:text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
-              >
-                <span>✨</span>
-                <span>{tr('pronunciation.selfEvalSuccess')}</span>
-              </button>
-
-              <button
-                onClick={() => handleSelfEval(false)}
-                className="py-3 px-4 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/40 text-[#F2E8D5] hover:border-[#E8802F] font-bold font-display text-xs sm:text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
-              >
-                <span>🌱</span>
-                <span>{tr('pronunciation.selfEvalRetry')}</span>
-              </button>
-            </div>
-          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-col items-center gap-2.5">
+          {micOk ? (
+            <button
+              type="button"
+              onClick={step === 'recording' ? stopRecording : startRecording}
+              disabled={step === 'analysing'}
+              className={`w-20 h-20 rounded-full flex items-center justify-center cursor-pointer transition-transform active:scale-95 disabled:opacity-40 ${
+                step === 'recording' ? 'bg-bad text-white mic-live' : 'bg-primary text-on-primary shadow-[0_4px_0_var(--primary-deep)]'
+              }`}
+              aria-label={step === 'recording' ? 'Ferma la registrazione' : 'Registra la tua voce'}
+            >
+              {step === 'recording' ? <Square className="w-7 h-7" fill="currentColor" /> : <Mic className="w-9 h-9" />}
+            </button>
+          ) : (
+            <p className="text-sm text-muted text-center">Questo browser non permette di registrare. Puoi comunque ascoltare il modello.</p>
+          )}
+          <p className="text-sm font-bold text-muted h-5">
+            {step === 'recording' ? 'Ti ascolto. Tocca quando hai finito' : micOk ? 'Tocca e dillo ad alta voce' : ''}
+          </p>
+          <button type="button" onClick={() => next()} className="text-sm font-bold text-muted h-10 px-4 cursor-pointer">
+            Salta
+          </button>
+        </div>
+      )}
     </div>
   );
 };

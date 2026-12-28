@@ -50,29 +50,29 @@ export const VerbFormsTable: React.FC<VerbFormsTableProps> = ({
 
     return (
       <div
-        className={`bg-[#1A1512] rounded-2xl border border-[#6B7C4F]/30 p-3 sm:px-4 flex items-center justify-between gap-3 shadow-xs animate-fade-in ${className}`}
+        className={`bg-ground rounded-2xl border border-line/30 p-3 sm:px-4 flex items-center justify-between gap-3 shadow-xs animate-fade-in ${className}`}
       >
         <div className="flex items-center gap-2 flex-wrap text-xs sm:text-sm">
-          <span className="bg-[#6B7C4F]/20 text-[#859966] font-extrabold text-[10px] uppercase px-2 py-0.5 rounded font-display shrink-0 border border-[#6B7C4F]/30">
+          <span className="bg-moss/20 text-moss-ink font-extrabold text-[10px] uppercase px-2 py-0.5 rounded font-display shrink-0 border border-line/30">
             ⚡ Regolare
           </span>
-          <span className="text-[#F2E8D5]/90 font-medium">
+          <span className="text-ink/90 font-medium">
             Verbo regolare, da{' '}
             {onSelectForm && isDifferentFromCurrent ? (
               <button
                 type="button"
                 onClick={() => onSelectForm(cleanBase)}
-                className="font-bold text-[#E8802F] hover:underline cursor-pointer transition-colors inline-flex items-center gap-0.5"
+                className="font-bold text-primary hover:underline cursor-pointer transition-colors inline-flex items-center gap-0.5"
                 title={`Approfondisci forma base "${cleanBase}"`}
               >
                 <span>'{displayBase}'</span>
                 <span className="text-[10px]">↗</span>
               </button>
             ) : (
-              <span className="font-bold text-[#E8802F]">'{displayBase}'</span>
+              <span className="font-bold text-primary">'{displayBase}'</span>
             )}
             {baseTranslation && (
-              <span className="text-[#859966] font-normal ml-1.5">({baseTranslation})</span>
+              <span className="text-moss-ink font-normal ml-1.5">({baseTranslation})</span>
             )}
           </span>
         </div>
@@ -107,17 +107,17 @@ export const VerbFormsTable: React.FC<VerbFormsTableProps> = ({
   ];
 
   return (
-    <div className={`bg-[#1A1512] rounded-2xl border border-[#6B7C4F]/30 overflow-hidden shadow-xs animate-fade-in ${className}`}>
-      <div className="bg-[#241D17] px-3.5 py-2 border-b border-[#6B7C4F]/25 flex items-center justify-between">
-        <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#859966] font-display flex items-center gap-1.5">
+    <div className={`bg-ground rounded-2xl border border-line/30 overflow-hidden shadow-xs animate-fade-in ${className}`}>
+      <div className="bg-ground px-3.5 py-2 border-b border-line/25 flex items-center justify-between">
+        <span className="text-[11px] font-extrabold uppercase tracking-wider text-moss-ink font-display flex items-center gap-1.5">
           <span>⚡</span> Verbo Irregolare • 3 Forme Essenziali
         </span>
-        <span className="text-[10px] text-[#E8802F] font-bold uppercase tracking-wider font-display">
+        <span className="text-[10px] text-primary font-bold uppercase tracking-wider font-display">
           Irregolare
         </span>
       </div>
 
-      <div className="divide-y divide-[#6B7C4F]/15">
+      <div className="divide-y divide-line/15">
         {rows.map((r, idx) => {
           const isCurrentWord = currentWord && r.form && r.form.toLowerCase() === currentWord.toLowerCase();
 
@@ -125,28 +125,28 @@ export const VerbFormsTable: React.FC<VerbFormsTableProps> = ({
             <div
               key={idx}
               className={`p-2.5 sm:px-3.5 flex items-center justify-between gap-2 transition-colors ${
-                isCurrentWord ? 'bg-[#E8802F]/10' : 'hover:bg-[#2B2622]/40'
+                isCurrentWord ? 'bg-primary/10' : 'hover:bg-surface/40'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   className={`font-extrabold text-[10px] uppercase px-1.5 py-0.5 rounded font-display shrink-0 border w-10 text-center ${
                     isCurrentWord
-                      ? 'bg-[#E8802F]/20 text-[#E8802F] border-[#E8802F]/40'
-                      : 'bg-[#6B7C4F]/20 text-[#859966] border-[#6B7C4F]/30'
+                      ? 'bg-primary/20 text-primary border-primary/40'
+                      : 'bg-moss/20 text-moss-ink border-line/30'
                   }`}
                 >
                   {r.tag}
                 </span>
                 <div className="min-w-0">
-                  <span className="text-[11px] text-[#F2E8D5]/60 block leading-tight font-medium">
+                  <span className="text-[11px] text-ink/60 block leading-tight font-medium">
                     {r.label}
                   </span>
                   {onSelectForm && r.form && !isCurrentWord ? (
                     <button
                       type="button"
                       onClick={() => onSelectForm(r.form)}
-                      className="font-bold text-xs sm:text-sm text-[#F2E8D5] hover:text-[#E8802F] hover:underline cursor-pointer transition-colors text-left"
+                      className="font-bold text-xs sm:text-sm text-ink hover:text-primary hover:underline cursor-pointer transition-colors text-left"
                       title={`Approfondisci forma "${r.form}"`}
                     >
                       {r.form}
@@ -154,7 +154,7 @@ export const VerbFormsTable: React.FC<VerbFormsTableProps> = ({
                   ) : (
                     <span
                       className={`text-xs sm:text-sm ${
-                        isCurrentWord ? 'font-black text-[#E8802F]' : 'font-bold text-[#F2E8D5]'
+                        isCurrentWord ? 'font-black text-primary' : 'font-bold text-ink'
                       }`}
                     >
                       {r.form || '—'}
@@ -164,7 +164,7 @@ export const VerbFormsTable: React.FC<VerbFormsTableProps> = ({
               </div>
 
               {r.translation && (
-                <span className="text-xs text-[#859966] font-medium text-right italic shrink-0 max-w-[45%] truncate">
+                <span className="text-xs text-moss-ink font-medium text-right italic shrink-0 max-w-[45%] truncate">
                   {r.translation}
                 </span>
               )}

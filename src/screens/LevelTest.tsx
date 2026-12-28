@@ -272,7 +272,7 @@ export const LevelTest: React.FC<LevelTestProps> = ({
         <button
           type="button"
           onClick={onBack}
-          className="text-xs sm:text-sm font-extrabold text-[#6B7C4F] font-display hover:underline cursor-pointer flex items-center gap-1.5"
+          className="text-xs sm:text-sm font-extrabold text-moss-ink font-display hover:underline cursor-pointer flex items-center gap-1.5"
         >
           ← Chiudi Test
         </button>
@@ -283,10 +283,10 @@ export const LevelTest: React.FC<LevelTestProps> = ({
         <div className="bento-card text-center py-16 space-y-6">
           <Mascot pose="thinking" size={150} speechBubble="Sto preparando il tuo test di livello personalizzato..." />
           <div className="space-y-2">
-            <h3 className="text-xl font-extrabold text-[#F2E8D5] font-display">
+            <h3 className="text-xl font-extrabold text-ink font-display">
               Generazione domande in corso
             </h3>
-            <p className="text-xs sm:text-sm font-medium text-[#F2E8D5]/70 max-w-sm mx-auto">
+            <p className="text-xs sm:text-sm font-medium text-ink/70 max-w-sm mx-auto">
               Difficoltà progressiva da A1 a C2 per individuare esattamente dove ti trovi.
             </p>
           </div>
@@ -295,7 +295,7 @@ export const LevelTest: React.FC<LevelTestProps> = ({
         <div className="bento-card text-center py-12 space-y-6">
           <Mascot pose="digging" size={130} speechBubble="Oops! Qualcosa non è andato." />
           <div className="space-y-2">
-            <p className="text-base font-extrabold text-red-400 font-display">{errorMsg}</p>
+            <p className="text-base font-extrabold text-bad-ink font-display">{errorMsg}</p>
           </div>
           <button type="button" onClick={loadNewTest} className="btn-zucca py-3 px-8 text-sm">
             Riprova 🔄
@@ -305,7 +305,7 @@ export const LevelTest: React.FC<LevelTestProps> = ({
         /* IMMERSIVE CELEBRATIVE RESULTS SCREEN */
         <div className="space-y-8 animate-fade-in text-center">
           {/* Main Hero Card with Rocky protagonist */}
-          <div className="bento-card p-6 sm:p-8 space-y-6 border-2 border-[#6B7C4F]/40 bg-[#2B2622]">
+          <div className="bento-card p-6 sm:p-8 space-y-6 border-2 border-line/40 bg-surface">
             <div className="relative">
               <Mascot
                 pose={testResult.resultLevel === 'Sotto A1' ? 'greeting' : 'happy'}
@@ -319,17 +319,17 @@ export const LevelTest: React.FC<LevelTestProps> = ({
             </div>
 
             <div className="space-y-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[#859966] font-display">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-moss-ink font-display">
                 Esito Test di Livello Adattivo
               </span>
               
               <div className="flex items-center justify-center gap-3">
-                <span className="text-4xl sm:text-5xl font-black text-[#E8802F] font-display">
+                <span className="text-4xl sm:text-5xl font-black text-primary font-display">
                   {testResult.resultLevel}
                 </span>
               </div>
 
-              <p className="text-sm font-bold text-[#F2E8D5]/90 font-display">
+              <p className="text-sm font-bold text-ink/90 font-display">
                 {testResult.totalCorrect} risposte corrette su {testResult.totalQuestions} ({testResult.totalQuestions > 0 ? Math.round((testResult.totalCorrect / testResult.totalQuestions) * 100) : 0}%)
               </p>
             </div>
@@ -344,23 +344,23 @@ export const LevelTest: React.FC<LevelTestProps> = ({
                     key={lvl}
                     className={`p-4 rounded-2xl border-2 space-y-2 transition-all ${
                       !wasAdministered
-                        ? 'bg-[#1A1512]/40 border-dashed border-[#6B7C4F]/20 opacity-50'
+                        ? 'bg-ground/40 border-dashed border-line/20 opacity-50'
                         : b.passed
-                        ? 'bg-[#1A1512] border-[#6B7C4F] shadow-2xs'
-                        : 'bg-[#1A1512] border-amber-500/50'
+                        ? 'bg-ground border-line shadow-2xs'
+                        : 'bg-ground border-reward/50'
                     }`}
                   >
                     <div className="flex justify-between items-center">
-                      <span className="font-extrabold font-display text-base text-[#F2E8D5]">
+                      <span className="font-extrabold font-display text-base text-ink">
                         {lvl}
                       </span>
                       <span
                         className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
                           !wasAdministered
-                            ? 'bg-[#2B2622] text-gray-400'
+                            ? 'bg-surface text-muted'
                             : b.passed
-                            ? 'bg-[#6B7C4F] text-[#1A1512]'
-                            : 'bg-amber-500 text-[#1A1512]'
+                            ? 'bg-moss text-on-moss'
+                            : 'bg-reward text-on-reward'
                         }`}
                       >
                         {!wasAdministered ? 'Non affrontato' : b.passed ? '✓ Superato' : 'Da rivedere'}
@@ -377,7 +377,7 @@ export const LevelTest: React.FC<LevelTestProps> = ({
                       </div>
                     )}
 
-                    <p className="text-[11px] font-bold text-[#F2E8D5]/75">
+                    <p className="text-[11px] font-bold text-ink/75">
                       {!wasAdministered
                         ? 'Interrotto prima'
                         : `${b.correct}/${b.total} corrette (${b.percent}%)`}
@@ -418,22 +418,22 @@ export const LevelTest: React.FC<LevelTestProps> = ({
           {/* Test History List */}
           {testHistory.length > 1 && (
             <div className="bento-card space-y-3 text-left">
-              <h3 className="font-extrabold font-display text-base text-[#F2E8D5]">Storico dei tuoi test</h3>
+              <h3 className="font-extrabold font-display text-base text-ink">Storico dei tuoi test</h3>
               <div className="space-y-2">
                 {testHistory.slice(1).map((item, idx) => (
                   <div
                     key={item.id || idx}
-                    className="p-3.5 bg-[#1A1512] rounded-2xl border border-[#6B7C4F]/30 flex justify-between items-center text-xs"
+                    className="p-3.5 bg-ground rounded-2xl border border-line/30 flex justify-between items-center text-xs"
                   >
                     <div>
-                      <span className="font-bold text-[#F2E8D5] font-display text-sm">
+                      <span className="font-bold text-ink font-display text-sm">
                         Livello {item.resultLevel}
                       </span>
-                      <span className="text-[#F2E8D5]/70 ml-2 font-semibold">
+                      <span className="text-ink/70 ml-2 font-semibold">
                         ({item.totalCorrect}/{item.totalQuestions} corrette)
                       </span>
                     </div>
-                    <span className="text-[#E8802F] font-bold">
+                    <span className="text-primary font-bold">
                       {new Date(item.takenAt).toLocaleDateString('it-IT')}
                     </span>
                   </div>
@@ -447,16 +447,16 @@ export const LevelTest: React.FC<LevelTestProps> = ({
         <div className="space-y-6">
           {/* Header Level & Progress Bar */}
           <div className="space-y-2.5">
-            <div className="flex justify-between items-center text-xs font-extrabold font-display text-[#F2E8D5]">
+            <div className="flex justify-between items-center text-xs font-extrabold font-display text-ink">
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-black px-3 py-0.5 rounded-full bg-[#E8802F] text-[#1A1512]">
+                <span className="text-[11px] font-black px-3 py-0.5 rounded-full bg-primary text-on-primary">
                   Livello {currentLevel}
                 </span>
                 <span>
                   Domanda {currentQuestionInLevel + 1} di {currentLevelQuestions.length || 6}
                 </span>
               </div>
-              <span className="text-[#E8802F]">
+              <span className="text-primary">
                 {Math.round(((currentQuestionInLevel + 1) / (currentLevelQuestions.length || 6)) * 100)}%
               </span>
             </div>
@@ -474,11 +474,11 @@ export const LevelTest: React.FC<LevelTestProps> = ({
 
           {/* Reading Context if applicable */}
           {currentQ.testo_contesto && (
-            <div className="bento-card bg-[#1A1512] space-y-2 border-l-6 border-[#6B7C4F]">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[#859966] font-display">
+            <div className="bento-card bg-ground space-y-2 border-l-6 border-line">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-moss-ink font-display">
                 📖 Leggi il brano seguente:
               </span>
-              <p className="text-xs sm:text-sm text-[#F2E8D5] leading-relaxed font-medium italic">
+              <p className="text-xs sm:text-sm text-ink leading-relaxed font-medium italic">
                 "{currentQ.testo_contesto}"
               </p>
             </div>
@@ -486,7 +486,7 @@ export const LevelTest: React.FC<LevelTestProps> = ({
 
           {/* Question Card */}
           <div className="bento-card p-6 sm:p-7 space-y-6">
-            <h2 className="text-xl sm:text-2xl font-extrabold font-display text-[#F2E8D5] leading-tight">
+            <h2 className="text-xl sm:text-2xl font-extrabold font-display text-ink leading-tight">
               {currentQ.domanda}
             </h2>
 
@@ -500,8 +500,8 @@ export const LevelTest: React.FC<LevelTestProps> = ({
                     onClick={() => setUserAnswers((prev) => ({ ...prev, [currentQ.id]: opt }))}
                     className={`p-4 sm:p-5 rounded-2xl text-left text-xs sm:text-sm font-extrabold font-display border-2 transition-all cursor-pointer ${
                       currentAnswer === opt
-                        ? 'bg-[#E8802F] border-[#E8802F] ring-4 ring-[#E8802F]/30 text-[#1A1512] shadow-sm'
-                        : 'bg-[#1A1512] border-[#6B7C4F]/30 hover:border-[#E8802F] text-[#F2E8D5]'
+                        ? 'bg-primary border-primary ring-4 ring-primary/30 text-on-primary shadow-sm'
+                        : 'bg-ground border-line/30 hover:border-primary text-ink'
                     }`}
                   >
                     {opt}
@@ -515,7 +515,7 @@ export const LevelTest: React.FC<LevelTestProps> = ({
                   value={currentAnswer}
                   onChange={(e) => setUserAnswers((prev) => ({ ...prev, [currentQ.id]: e.target.value }))}
                   placeholder="Scrivi la tua risposta qui..."
-                  className="w-full p-4 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/40 focus:border-[#E8802F] focus:outline-none text-base text-[#F2E8D5] font-bold"
+                  className="w-full p-4 rounded-2xl bg-ground border-2 border-line/40 focus:border-primary focus:outline-none text-base text-ink font-bold"
                 />
               </div>
             )}

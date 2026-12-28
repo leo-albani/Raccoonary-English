@@ -224,15 +224,15 @@ export const Settings: React.FC<SettingsProps> = ({
           <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start mb-2">
             <span className="badge-leaf">{tr('settings.headerBadge')}</span>
             {isAdmin && (
-              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#1A1512] text-[#E8802F] border border-[#E8802F]/30 font-mono shadow-xs">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-ground text-primary border border-primary/30 font-mono shadow-xs">
                 👑 Admin
               </span>
             )}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-[#F2E8D5]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-ink">
             {tr('nav.profile')}
           </h1>
-          <p className="text-xs sm:text-sm text-[#F2E8D5]/75 font-medium">
+          <p className="text-xs sm:text-sm text-ink/75 font-medium">
             {tr('settings.headerSub')}
           </p>
         </div>
@@ -240,39 +240,39 @@ export const Settings: React.FC<SettingsProps> = ({
 
       {/* ==================== 1. ACCOUNT ==================== */}
       <section className="bento-card space-y-5">
-        <div className="flex items-center justify-between border-b border-[#6B7C4F]/25 pb-3">
+        <div className="flex items-center justify-between border-b border-line/25 pb-3">
           <div className="flex items-center gap-2">
             <span className="text-xl">👤</span>
-            <h2 className="text-sm font-extrabold font-display uppercase tracking-wider text-[#859966]">
+            <h2 className="text-sm font-extrabold font-display uppercase tracking-wider text-moss-ink">
               {tr('settings.section1Title')}
             </h2>
           </div>
           {isAdmin && (
-            <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#1A1512] text-[#E8802F] border border-[#E8802F]/30">
+            <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-ground text-primary border border-primary/30">
               Admin
             </span>
           )}
         </div>
 
         {/* Read-Only Google Info Header */}
-        <div className="p-3.5 rounded-2xl bg-[#1A1512] border border-[#6B7C4F]/30 flex items-center gap-3">
+        <div className="p-3.5 rounded-2xl bg-ground border border-line/30 flex items-center gap-3">
           {currentUser?.photoURL ? (
             <img
               src={currentUser.photoURL}
               alt="Google Avatar"
-              className="w-12 h-12 rounded-full border-2 border-[#E8802F] object-cover"
+              className="w-12 h-12 rounded-full border-2 border-primary object-cover"
             />
           ) : (
-            <div className="w-12 h-12 rounded-full bg-[#6B7C4F] text-[#1A1512] flex items-center justify-center font-bold text-lg font-display">
+            <div className="w-12 h-12 rounded-full bg-moss text-on-moss flex items-center justify-center font-bold text-lg font-display">
               {(currentUserEmail || 'U')[0].toUpperCase()}
             </div>
           )}
           <div className="flex-1 min-w-0">
-            <div className="text-xs font-bold text-[#859966] uppercase tracking-wider">{tr('settings.authHeader')}</div>
-            <div className="text-sm font-bold text-[#F2E8D5] truncate">
+            <div className="text-xs font-bold text-moss-ink uppercase tracking-wider">{tr('settings.authHeader')}</div>
+            <div className="text-sm font-bold text-ink truncate">
               {currentUser?.displayName || currentUserEmail || 'Utente Google'}
             </div>
-            {currentUserEmail && <div className="text-xs text-[#F2E8D5]/70 font-mono truncate">{currentUserEmail}</div>}
+            {currentUserEmail && <div className="text-xs text-ink/70 font-mono truncate">{currentUserEmail}</div>}
           </div>
         </div>
 
@@ -280,48 +280,48 @@ export const Settings: React.FC<SettingsProps> = ({
         <div className="space-y-3 pt-1">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-extrabold text-[#F2E8D5] mb-1">{tr('settings.firstNameLabel')}</label>
+              <label className="block text-xs font-extrabold text-ink mb-1">{tr('settings.firstNameLabel')}</label>
               <input
                 type="text"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 placeholder={tr('settings.firstNamePlaceholder')}
-                className="w-full p-3 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-xs font-medium text-[#F2E8D5] focus:border-[#E8802F] focus:outline-none"
+                className="w-full p-3 rounded-xl bg-ground border border-line/30 text-xs font-medium text-ink focus:border-primary focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold text-[#F2E8D5] mb-1">{tr('settings.lastNameLabel')}</label>
+              <label className="block text-xs font-extrabold text-ink mb-1">{tr('settings.lastNameLabel')}</label>
               <input
                 type="text"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
                 placeholder={tr('settings.lastNamePlaceholder')}
-                className="w-full p-3 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-xs font-medium text-[#F2E8D5] focus:border-[#E8802F] focus:outline-none"
+                className="w-full p-3 rounded-xl bg-ground border border-line/30 text-xs font-medium text-ink focus:border-primary focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-extrabold text-[#F2E8D5] mb-1">{tr('settings.usernameLabel')}</label>
+            <label className="block text-xs font-extrabold text-ink mb-1">{tr('settings.usernameLabel')}</label>
             <input
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="@username"
-              className="w-full p-3 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-xs font-medium text-[#F2E8D5] focus:border-[#E8802F] focus:outline-none font-mono"
+              className="w-full p-3 rounded-xl bg-ground border border-line/30 text-xs font-medium text-ink focus:border-primary focus:outline-none font-mono"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-extrabold text-[#F2E8D5] mb-1">{tr('settings.genderLabel')}</label>
+            <label className="block text-xs font-extrabold text-ink mb-1">{tr('settings.genderLabel')}</label>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setGender('M')}
                 className={`py-2.5 px-2 rounded-xl border font-display text-xs font-bold transition-all cursor-pointer text-center ${
                   gender === 'M'
-                    ? 'border-[#E8802F] bg-[#E8802F] text-[#1A1512] shadow-xs'
-                    : 'border-[#6B7C4F]/30 bg-[#1A1512] hover:border-[#E8802F] text-[#F2E8D5]'
+                    ? 'border-primary bg-primary text-on-primary shadow-xs'
+                    : 'border-line/30 bg-ground hover:border-primary text-ink'
                 }`}
               >
                 {tr('settings.genderM')}
@@ -331,8 +331,8 @@ export const Settings: React.FC<SettingsProps> = ({
                 onClick={() => setGender('F')}
                 className={`py-2.5 px-2 rounded-xl border font-display text-xs font-bold transition-all cursor-pointer text-center ${
                   gender === 'F'
-                    ? 'border-[#E8802F] bg-[#E8802F] text-[#1A1512] shadow-xs'
-                    : 'border-[#6B7C4F]/30 bg-[#1A1512] hover:border-[#E8802F] text-[#F2E8D5]'
+                    ? 'border-primary bg-primary text-on-primary shadow-xs'
+                    : 'border-line/30 bg-ground hover:border-primary text-ink'
                 }`}
               >
                 {tr('settings.genderF')}
@@ -342,8 +342,8 @@ export const Settings: React.FC<SettingsProps> = ({
                 onClick={() => setGender('undisclosed')}
                 className={`py-2.5 px-2 rounded-xl border font-display text-xs font-bold transition-all cursor-pointer text-center ${
                   gender === 'undisclosed'
-                    ? 'border-[#E8802F] bg-[#E8802F] text-[#1A1512] shadow-xs'
-                    : 'border-[#6B7C4F]/30 bg-[#1A1512] hover:border-[#E8802F] text-[#F2E8D5]'
+                    ? 'border-primary bg-primary text-on-primary shadow-xs'
+                    : 'border-line/30 bg-ground hover:border-primary text-ink'
                 }`}
               >
                 {tr('settings.genderUndisclosed')}
@@ -353,14 +353,14 @@ export const Settings: React.FC<SettingsProps> = ({
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-extrabold text-[#F2E8D5]">
+              <label className="block text-xs font-extrabold text-ink">
                 I tuoi interessi
               </label>
-              <span className="text-[11px] text-[#E8802F] font-bold">
+              <span className="text-[11px] text-primary font-bold">
                 {interessi.length > 0 ? `${interessi.length} selezionati` : 'Nessuno selezionato'}
               </span>
             </div>
-            <p className="text-[11px] text-[#F2E8D5]/75 mb-2">
+            <p className="text-[11px] text-ink/75 mb-2">
               Seleziona i tuoi temi preferiti per personalizzare le letture nel Sentiero.
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -373,8 +373,8 @@ export const Settings: React.FC<SettingsProps> = ({
                     onClick={() => toggleInterest(interest)}
                     className={`py-1.5 px-2.5 rounded-xl border text-xs font-bold font-display transition-all cursor-pointer flex items-center gap-1.5 ${
                       isSelected
-                        ? 'border-[#E8802F] bg-[#E8802F] text-[#1A1512] shadow-xs'
-                        : 'border-[#6B7C4F]/30 bg-[#1A1512] hover:border-[#E8802F] text-[#F2E8D5]'
+                        ? 'border-primary bg-primary text-on-primary shadow-xs'
+                        : 'border-line/30 bg-ground hover:border-primary text-ink'
                     }`}
                   >
                     <span>{INTEREST_ICONS[interest] || '✨'}</span>
@@ -393,21 +393,21 @@ export const Settings: React.FC<SettingsProps> = ({
             >
               {tr('settings.saveAccountBtn')}
             </button>
-            {isAccountSaved && <span className="text-xs font-bold text-[#859966] animate-fade-in">{tr('settings.savedCheck')}</span>}
+            {isAccountSaved && <span className="text-xs font-bold text-moss-ink animate-fade-in">{tr('settings.savedCheck')}</span>}
           </div>
 
           {/* Tutorial Restart Button */}
           {onRestartTutorial && (
-            <div className="pt-3 border-t border-[#6B7C4F]/20 flex items-center justify-between gap-3">
+            <div className="pt-3 border-t border-line/20 flex items-center justify-between gap-3">
               <div>
-                <div className="font-extrabold text-xs text-[#F2E8D5]">{tr('settings.tutorialTitle')}</div>
-                <div className="text-[11px] text-[#F2E8D5]/70 font-medium">{tr('settings.tutorialSub')}</div>
+                <div className="font-extrabold text-xs text-ink">{tr('settings.tutorialTitle')}</div>
+                <div className="text-[11px] text-ink/70 font-medium">{tr('settings.tutorialSub')}</div>
               </div>
               <button
                 type="button"
                 onClick={onRestartTutorial}
                 id="btn-restart-tutorial"
-                className="py-2 px-3.5 rounded-xl bg-[#1A1512] hover:bg-[#E8802F] hover:text-[#1A1512] text-xs font-extrabold text-[#E8802F] transition-all cursor-pointer border border-[#E8802F]/40 flex items-center gap-1.5 shrink-0"
+                className="py-2 px-3.5 rounded-xl bg-ground hover:bg-primary hover:text-on-primary text-xs font-extrabold text-primary transition-all cursor-pointer border border-primary/40 flex items-center gap-1.5 shrink-0"
               >
                 <span>🦝</span>
                 <span>{tr('settings.reviewTutorial')}</span>
@@ -417,34 +417,34 @@ export const Settings: React.FC<SettingsProps> = ({
         </div>
 
         {/* Interface Language Selector (Searchable) */}
-        <div className="border-t border-[#6B7C4F]/25 pt-4 space-y-2">
-          <label className="block text-xs font-extrabold text-[#F2E8D5] uppercase tracking-wider">
+        <div className="border-t border-line/25 pt-4 space-y-2">
+          <label className="block text-xs font-extrabold text-ink uppercase tracking-wider">
             🌐 {tr('settings.interfaceLangTitle')}
           </label>
-          <p className="text-xs text-[#F2E8D5]/75 font-medium">
+          <p className="text-xs text-ink/75 font-medium">
             {tr('settings.interfaceLangSub')}
           </p>
 
           <div className="relative">
             <button
               onClick={() => setShowNativeDropdown(!showNativeDropdown)}
-              className="w-full p-3.5 rounded-2xl bg-[#1A1512] border-2 border-[#6B7C4F]/30 text-xs font-bold text-[#F2E8D5] flex items-center justify-between hover:border-[#E8802F] transition-all cursor-pointer shadow-xs"
+              className="w-full p-3.5 rounded-2xl bg-ground border-2 border-line/30 text-xs font-bold text-ink flex items-center justify-between hover:border-primary transition-all cursor-pointer shadow-xs"
             >
               <span className="flex items-center gap-2">
                 <span className="text-base">{currentNativeLang.flag}</span>
                 <span>{currentNativeLang.name}</span>
               </span>
-              <span className="text-[#E8802F]">▼</span>
+              <span className="text-primary">▼</span>
             </button>
 
             {showNativeDropdown && (
-              <div className="absolute top-full mt-2 left-0 right-0 bg-[#2B2622] border-2 border-[#6B7C4F] rounded-2xl p-3 shadow-xl z-30 space-y-2 max-h-60 overflow-y-auto">
+              <div className="absolute top-full mt-2 left-0 right-0 bg-surface border-2 border-line rounded-2xl p-3 shadow-xl z-30 space-y-2 max-h-60 overflow-y-auto">
                 <input
                   type="text"
                   value={nativeSearch}
                   onChange={(e) => setNativeSearch(e.target.value)}
                   placeholder={tr('settings.searchLangPlaceholder')}
-                  className="w-full p-2.5 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-xs font-bold text-[#F2E8D5] focus:border-[#E8802F] focus:outline-none"
+                  className="w-full p-2.5 rounded-xl bg-ground border border-line/30 text-xs font-bold text-ink focus:border-primary focus:outline-none"
                   autoFocus
                 />
                 <div className="space-y-1">
@@ -453,7 +453,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       key={l.code}
                       onClick={() => handleNativeLanguageChange(l.code)}
                       className={`w-full text-left p-2.5 rounded-xl text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
-                        l.code === user.nativeLanguage ? 'bg-[#E8802F] text-[#1A1512]' : 'hover:bg-[#1A1512] text-[#F2E8D5]'
+                        l.code === user.nativeLanguage ? 'bg-primary text-on-primary' : 'hover:bg-ground text-ink'
                       }`}
                     >
                       <span className="flex items-center gap-2">
@@ -470,13 +470,13 @@ export const Settings: React.FC<SettingsProps> = ({
         </div>
 
         {/* Sound Effects Toggle */}
-        <div className="border-t border-[#6B7C4F]/25 pt-4 flex items-center justify-between">
+        <div className="border-t border-line/25 pt-4 flex items-center justify-between">
           <div>
-            <div className="text-xs font-extrabold text-[#F2E8D5] flex items-center gap-1.5">
+            <div className="text-xs font-extrabold text-ink flex items-center gap-1.5">
               <span>🔊</span>
               <span>{tr('settings.soundEffectsTitle')}</span>
             </div>
-            <p className="text-[11px] text-[#F2E8D5]/70 font-medium mt-0.5">
+            <p className="text-[11px] text-ink/70 font-medium mt-0.5">
               {tr('settings.soundEffectsSub')}
             </p>
           </div>
@@ -484,7 +484,7 @@ export const Settings: React.FC<SettingsProps> = ({
             type="button"
             onClick={() => handleToggleSound(!soundActive)}
             className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-              soundActive ? 'bg-[#E8802F]' : 'bg-[#1A1512]'
+              soundActive ? 'bg-primary' : 'bg-ground'
             }`}
           >
             <span
@@ -496,10 +496,10 @@ export const Settings: React.FC<SettingsProps> = ({
         </div>
 
         {/* Logout Action */}
-        <div className="border-t border-[#6B7C4F]/25 pt-4">
+        <div className="border-t border-line/25 pt-4">
           <button
             onClick={onLogout}
-            className="w-full py-3.5 rounded-2xl bg-[#1A1512] text-[#F2E8D5] border-2 border-[#6B7C4F]/30 font-extrabold font-display text-xs hover:border-red-500 hover:text-red-300 transition-all text-center cursor-pointer shadow-xs flex items-center justify-center gap-2"
+            className="w-full py-3.5 rounded-2xl bg-ground text-ink border-2 border-line/30 font-extrabold font-display text-xs hover:border-bad hover:text-bad-ink transition-all text-center cursor-pointer shadow-xs flex items-center justify-center gap-2"
           >
             <span>🚪</span>
             <span>{tr('settings.logoutBtn')}</span>
@@ -509,10 +509,10 @@ export const Settings: React.FC<SettingsProps> = ({
 
       {/* ==================== 2. LE MIE LINGUE ==================== */}
       <section className="bento-card space-y-4">
-        <div className="flex items-center justify-between border-b border-[#6B7C4F]/25 pb-3">
+        <div className="flex items-center justify-between border-b border-line/25 pb-3">
           <div className="flex items-center gap-2">
             <span className="text-xl">🌍</span>
-            <h2 className="text-sm font-extrabold font-display uppercase tracking-wider text-[#859966]">
+            <h2 className="text-sm font-extrabold font-display uppercase tracking-wider text-moss-ink">
               {tr('settings.section2Title', { count: userProfiles.length })}
             </h2>
           </div>
@@ -525,7 +525,7 @@ export const Settings: React.FC<SettingsProps> = ({
           </button>
         </div>
 
-        <p className="text-xs text-[#F2E8D5]/75 font-medium leading-relaxed">
+        <p className="text-xs text-ink/75 font-medium leading-relaxed">
           {tr('settings.section2Sub')}
         </p>
 
@@ -543,8 +543,8 @@ export const Settings: React.FC<SettingsProps> = ({
                 key={langCode}
                 className={`p-3.5 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 ${
                   isActive
-                    ? 'bg-[#1A1512] border-[#E8802F] shadow-xs'
-                    : 'bg-[#1A1512]/60 border-[#6B7C4F]/20 hover:border-[#6B7C4F]/50 cursor-pointer'
+                    ? 'bg-ground border-primary shadow-xs'
+                    : 'bg-ground/60 border-line/20 hover:border-line/50 cursor-pointer'
                 }`}
                 onClick={() => {
                   if (!isActive) onSwitchProfile(langCode);
@@ -554,14 +554,14 @@ export const Settings: React.FC<SettingsProps> = ({
                   <span className="text-2xl">{targetInfo.flag}</span>
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-[#F2E8D5] font-display">{targetInfo.name}</span>
+                      <span className="font-bold text-sm text-ink font-display">{targetInfo.name}</span>
                       {isActive && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#E8802F] text-[#1A1512] text-[10px] font-extrabold tracking-wider uppercase">
+                        <span className="px-2 py-0.5 rounded-full bg-primary text-on-primary text-[10px] font-extrabold tracking-wider uppercase">
                           {tr('settings.activeBadge')}
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-[#F2E8D5]/70 font-medium">
+                    <div className="text-xs text-ink/70 font-medium">
                       {isActive
                         ? tr('settings.activeLangSub', { level: user.currentLevel || tr('settings.noTestLevel'), streak: user.streakCount || 0 })
                         : tr('settings.tapToActivate')}
@@ -576,7 +576,7 @@ export const Settings: React.FC<SettingsProps> = ({
                         e.stopPropagation();
                         onSwitchProfile(langCode);
                       }}
-                      className="py-1.5 px-3 rounded-xl bg-[#2B2622] hover:bg-[#E8802F] hover:text-[#1A1512] text-xs font-bold text-[#F2E8D5] transition-colors cursor-pointer border border-[#6B7C4F]/30"
+                      className="py-1.5 px-3 rounded-xl bg-surface hover:bg-primary hover:text-on-primary text-xs font-bold text-ink transition-colors cursor-pointer border border-line/30"
                     >
                       {tr('settings.selectBtn')}
                     </button>
@@ -590,7 +590,7 @@ export const Settings: React.FC<SettingsProps> = ({
                         setLangToDelete(langCode);
                       }}
                       title={tr('settings.deleteProfileTitle')}
-                      className="p-2 rounded-xl text-gray-400 hover:text-red-400 hover:bg-red-950/40 transition-colors cursor-pointer"
+                      className="p-2 rounded-xl text-muted hover:text-bad-ink hover:bg-bad-soft/40 transition-colors cursor-pointer"
                     >
                       🗑️
                     </button>
@@ -603,32 +603,32 @@ export const Settings: React.FC<SettingsProps> = ({
       </section>
 
       {/* ==================== 3. PROFILO ATTIVO ==================== */}
-      <section className="bento-card space-y-5 border-2 border-[#6B7C4F]/40 bg-[#1A1512]/60">
-        <div className="flex items-center justify-between border-b border-[#6B7C4F]/25 pb-3">
+      <section className="bento-card space-y-5 border-2 border-line/40 bg-ground/60">
+        <div className="flex items-center justify-between border-b border-line/25 pb-3">
           <div className="flex items-center gap-2">
             <span className="text-xl">{activeTargetLang.flag}</span>
-            <h2 className="text-sm font-extrabold font-display uppercase tracking-wider text-[#859966]">
+            <h2 className="text-sm font-extrabold font-display uppercase tracking-wider text-moss-ink">
               {tr('settings.section3Title', { name: activeTargetLang.name })}
             </h2>
           </div>
-          <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#E8802F] text-[#1A1512]">
+          <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-primary text-on-primary">
             {activeTargetLang.code.toUpperCase()}
           </span>
         </div>
 
-        <p className="text-xs text-[#F2E8D5]/75 font-medium leading-relaxed">
+        <p className="text-xs text-ink/75 font-medium leading-relaxed">
           {tr('settings.section3Sub', { name: activeTargetLang.name })}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Daily Reminder Settings */}
-          <div className="p-4 rounded-2xl bg-[#1A1512] border border-[#6B7C4F]/30 space-y-3">
+          <div className="p-4 rounded-2xl bg-ground border border-line/30 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <div className="font-extrabold text-xs text-[#F2E8D5] uppercase tracking-wider flex items-center gap-1.5">
+                <div className="font-extrabold text-xs text-ink uppercase tracking-wider flex items-center gap-1.5">
                   <span>⏰</span> {tr('settings.reminderTitle')}
                 </div>
-                <div className="text-xs text-[#F2E8D5]/70 font-medium">{tr('settings.reminderSub')}</div>
+                <div className="text-xs text-ink/70 font-medium">{tr('settings.reminderSub')}</div>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
@@ -637,25 +637,25 @@ export const Settings: React.FC<SettingsProps> = ({
                   onChange={(e) => handleToggleReminder(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-[#2B2622] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#E8802F]"></div>
+                <div className="w-11 h-6 bg-surface peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
               </label>
             </div>
 
             {user.reminderEnabled && (
-              <div className="space-y-3 border-t border-[#6B7C4F]/20 pt-2.5">
+              <div className="space-y-3 border-t border-line/20 pt-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#F2E8D5]">{tr('settings.dailyTimeLabel')}</span>
+                  <span className="text-xs font-bold text-ink">{tr('settings.dailyTimeLabel')}</span>
                   <input
                     type="time"
                     value={user.reminderTime || '20:00'}
                     onChange={(e) => handleTimeChange(e.target.value)}
-                    className="p-2 rounded-xl bg-[#2B2622] border border-[#6B7C4F]/30 text-xs font-bold text-[#F2E8D5] focus:border-[#E8802F] focus:outline-none"
+                    className="p-2 rounded-xl bg-surface border border-line/30 text-xs font-bold text-ink focus:border-primary focus:outline-none"
                   />
                 </div>
 
                 {/* Status & Test Button */}
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-[11px] font-medium text-[#F2E8D5]/70">
+                  <span className="text-[11px] font-medium text-ink/70">
                     {tr('settings.statusLabel', { status: typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted' ? tr('settings.statusActive') : tr('settings.statusNeedsPerm') })}
                   </span>
                   <button
@@ -670,7 +670,7 @@ export const Settings: React.FC<SettingsProps> = ({
                         alert('Si prega di abilitare i permessi di notifica nelle impostazioni del browser.');
                       }
                     }}
-                    className="py-1.5 px-3 rounded-xl bg-[#2B2622] hover:bg-[#E8802F] hover:text-[#1A1512] text-[11px] font-bold text-[#E8802F] transition-all cursor-pointer border border-[#E8802F]/30"
+                    className="py-1.5 px-3 rounded-xl bg-surface hover:bg-primary hover:text-on-primary text-[11px] font-bold text-primary transition-all cursor-pointer border border-primary/30"
                   >
                     {tr('settings.sendTestNotification')} 🔔
                   </button>
@@ -678,7 +678,7 @@ export const Settings: React.FC<SettingsProps> = ({
 
                 {/* iOS PWA Guidance */}
                 {typeof window !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent) && (
-                  <p className="text-[10px] text-[#F2E8D5]/75 bg-[#2B2622] p-2 rounded-xl border border-amber-500/30 leading-tight">
+                  <p className="text-[10px] text-ink/75 bg-surface p-2 rounded-xl border border-reward/30 leading-tight">
                     📲 <strong>Su iOS Safari:</strong> per ricevere notifiche push, aggiungi Raccoonary alla Schermata Home (tasto Condividi ➔ Aggiungi a schermata Home).
                   </p>
                 )}
@@ -687,14 +687,14 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
 
           {/* Manage Tana (Vocabulary) */}
-          <div className="p-4 rounded-2xl bg-[#1A1512] border border-[#6B7C4F]/30 space-y-3 flex flex-col justify-between">
+          <div className="p-4 rounded-2xl bg-ground border border-line/30 space-y-3 flex flex-col justify-between">
             <div>
-              <div className="font-extrabold text-xs text-[#F2E8D5] uppercase tracking-wider">📦 {tr('settings.manageTanaTitle')}</div>
-              <div className="text-xs text-[#F2E8D5]/70 font-medium">{tr('settings.savedCount', { count: vocabItems.length, name: activeTargetLang.name })}</div>
+              <div className="font-extrabold text-xs text-ink uppercase tracking-wider">📦 {tr('settings.manageTanaTitle')}</div>
+              <div className="text-xs text-ink/70 font-medium">{tr('settings.savedCount', { count: vocabItems.length, name: activeTargetLang.name })}</div>
             </div>
             <button
               onClick={() => setShowTanaManagerModal(true)}
-              className="w-full py-2.5 px-3 rounded-xl bg-[#2B2622] hover:bg-[#E8802F] hover:text-[#1A1512] text-[#F2E8D5] text-xs font-bold font-display transition-all cursor-pointer border border-[#6B7C4F]/30"
+              className="w-full py-2.5 px-3 rounded-xl bg-surface hover:bg-primary hover:text-on-primary text-ink text-xs font-bold font-display transition-all cursor-pointer border border-line/30"
             >
               {tr('settings.openTanaManager', { count: vocabItems.length })}
             </button>
@@ -702,17 +702,17 @@ export const Settings: React.FC<SettingsProps> = ({
         </div>
 
         {/* Reset Progress for active profile */}
-        <div className="p-4 rounded-2xl bg-red-950/30 border border-red-800/40 space-y-2">
+        <div className="p-4 rounded-2xl bg-bad-soft/30 border border-bad/40 space-y-2">
           <div className="flex items-center justify-between">
             <div>
-              <div className="font-extrabold text-xs text-red-400 uppercase tracking-wider">⚠️ {tr('settings.resetProfileTitle', { name: activeTargetLang.name })}</div>
-              <div className="text-xs text-[#F2E8D5]/70 font-medium">
+              <div className="font-extrabold text-xs text-bad-ink uppercase tracking-wider">⚠️ {tr('settings.resetProfileTitle', { name: activeTargetLang.name })}</div>
+              <div className="text-xs text-ink/70 font-medium">
                 {tr('settings.resetProfileSub')}
               </div>
             </div>
             <button
               onClick={() => setShowResetModal(true)}
-              className="py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold font-display shadow-xs transition-all cursor-pointer"
+              className="py-2 px-3 rounded-xl bg-bad hover:bg-bad text-white text-xs font-bold font-display shadow-xs transition-all cursor-pointer"
             >
               Reset {activeTargetLang.name}
             </button>
@@ -722,16 +722,16 @@ export const Settings: React.FC<SettingsProps> = ({
 
       {/* ==================== 4. STRUMENTI ADMIN ==================== */}
       {isAdmin && (
-        <section className="bento-card space-y-3 border-2 border-[#C99A3D]/50 bg-[#C99A3D]/5">
-          <div className="flex items-center justify-between border-b border-[#C99A3D]/20 pb-2">
-            <h2 className="text-xs font-extrabold font-display uppercase tracking-wider text-[#C99A3D] flex items-center gap-1.5">
+        <section className="bento-card space-y-3 border-2 border-reward/50 bg-reward/5">
+          <div className="flex items-center justify-between border-b border-reward/20 pb-2">
+            <h2 className="text-xs font-extrabold font-display uppercase tracking-wider text-reward-ink flex items-center gap-1.5">
               <span>🛠️</span> 4. Strumenti Admin
             </h2>
-            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-[#C99A3D] text-[#1A1512]">
+            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-reward text-on-reward">
               Riservato Admin
             </span>
           </div>
-          <p className="text-xs text-[#F2E8D5]/80 font-medium leading-relaxed">
+          <p className="text-xs text-ink/80 font-medium leading-relaxed">
             Strumenti avanzati di collaudo per l'amministratore. Effettua il reset dei dati di test del profilo attivo oppure simula il primissimo accesso di un nuovo utente.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -740,7 +740,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 setAdminConfirmInput('');
                 setShowAdminResetModal(true);
               }}
-              className="py-3 px-4 rounded-2xl bg-[#C99A3D] hover:bg-[#C99A3D]/90 text-[#1A1512] font-extrabold font-display text-xs sm:text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="py-3 px-4 rounded-2xl bg-reward hover:bg-reward/90 text-on-reward font-extrabold font-display text-xs sm:text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <span>🔄</span> Reset dati test admin
             </button>
@@ -749,7 +749,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 setSimulateNewUserConfirmInput('');
                 setShowSimulateNewUserModal(true);
               }}
-              className="py-3 px-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-extrabold font-display text-xs sm:text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="py-3 px-4 rounded-2xl bg-bad hover:bg-bad text-white font-extrabold font-display text-xs sm:text-sm shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <span>🚀</span> Simula nuovo utente (reset totale)
             </button>
@@ -762,10 +762,10 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* Modal: Add New Language Profile */}
       {showAddLangModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-[#6B7C4F] shadow-2xl">
+          <div className="bg-surface text-ink rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-line shadow-2xl">
             <Mascot pose="happy" size={90} />
-            <h3 className="text-lg font-extrabold font-display text-[#F2E8D5]">Aggiungi una nuova lingua</h3>
-            <p className="text-xs text-[#F2E8D5]/80 leading-relaxed">
+            <h3 className="text-lg font-extrabold font-display text-ink">Aggiungi una nuova lingua</h3>
+            <p className="text-xs text-ink/80 leading-relaxed">
               Scegli la lingua che desideri iniziare a studiare:
             </p>
 
@@ -778,7 +778,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       setShowAddLangModal(false);
                       onAddNewLanguage(lang.code);
                     }}
-                    className="w-full p-3 rounded-2xl bg-[#1A1512] hover:bg-[#E8802F] hover:text-[#1A1512] border border-[#6B7C4F]/30 text-xs font-bold text-[#F2E8D5] flex items-center justify-between transition-all cursor-pointer"
+                    className="w-full p-3 rounded-2xl bg-ground hover:bg-primary hover:text-on-primary border border-line/30 text-xs font-bold text-ink flex items-center justify-between transition-all cursor-pointer"
                   >
                     <span className="flex items-center gap-2">
                       <span className="text-base">{lang.flag}</span>
@@ -788,7 +788,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   </button>
                 ))
               ) : (
-                <div className="p-4 text-xs font-bold text-[#859966] text-center">
+                <div className="p-4 text-xs font-bold text-moss-ink text-center">
                   Hai già aggiunto tutte le lingue disponibili! 🌟
                 </div>
               )}
@@ -796,7 +796,7 @@ export const Settings: React.FC<SettingsProps> = ({
 
             <button
               onClick={() => setShowAddLangModal(false)}
-              className="w-full py-3 rounded-2xl bg-[#1A1512] text-[#F2E8D5]/80 hover:text-[#F2E8D5] font-bold text-xs cursor-pointer border border-[#6B7C4F]/30"
+              className="w-full py-3 rounded-2xl bg-ground text-ink/80 hover:text-ink font-bold text-xs cursor-pointer border border-line/30"
             >
               Annulla
             </button>
@@ -807,12 +807,12 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* Modal: Delete Language Profile Confirmation */}
       {langToDelete && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-red-500 shadow-2xl">
+          <div className="bg-surface text-ink rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-bad shadow-2xl">
             <Mascot pose="thinking" size={90} />
-            <h3 className="text-lg font-extrabold font-display text-[#F2E8D5]">
+            <h3 className="text-lg font-extrabold font-display text-ink">
               Eliminare la lingua {TARGET_LANGUAGES.find((l) => l.code === langToDelete)?.name || langToDelete}?
             </h3>
-            <p className="text-xs text-[#F2E8D5]/80 leading-relaxed">
+            <p className="text-xs text-ink/80 leading-relaxed">
               ⚠️ <strong>Azione irreversibile:</strong> verranno cancellate definitivamente tutte le parole salvate in tana, la grammatica, le letture e i test di livello per il profilo <strong>{TARGET_LANGUAGES.find((l) => l.code === langToDelete)?.name || langToDelete}</strong>.
             </p>
 
@@ -820,14 +820,14 @@ export const Settings: React.FC<SettingsProps> = ({
               <button
                 disabled={isDeletingLang}
                 onClick={() => setLangToDelete(null)}
-                className="flex-1 py-3 rounded-2xl bg-[#1A1512] text-[#F2E8D5]/80 font-bold text-xs cursor-pointer border border-[#6B7C4F]/30"
+                className="flex-1 py-3 rounded-2xl bg-ground text-ink/80 font-bold text-xs cursor-pointer border border-line/30"
               >
                 Annulla
               </button>
               <button
                 disabled={isDeletingLang}
                 onClick={confirmDeleteLanguageProfile}
-                className="flex-1 py-3 rounded-2xl bg-red-600 text-white font-bold text-xs disabled:opacity-50 cursor-pointer"
+                className="flex-1 py-3 rounded-2xl bg-bad text-white font-bold text-xs disabled:opacity-50 cursor-pointer"
               >
                 {isDeletingLang ? 'Eliminazione...' : 'Sì, elimina profilo'}
               </button>
@@ -839,14 +839,14 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* Modal: Tana Manager Drawer / Dialog */}
       {showTanaManagerModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-6 max-w-xl w-full max-h-[85vh] overflow-y-auto space-y-4 border-2 border-[#6B7C4F]">
-            <div className="flex items-center justify-between border-b border-[#6B7C4F]/30 pb-3">
-              <h3 className="text-base font-extrabold font-display text-[#F2E8D5]">
+          <div className="bg-surface text-ink rounded-3xl p-6 max-w-xl w-full max-h-[85vh] overflow-y-auto space-y-4 border-2 border-line">
+            <div className="flex items-center justify-between border-b border-line/30 pb-3">
+              <h3 className="text-base font-extrabold font-display text-ink">
                 Gestione Tana — {activeTargetLang.name} {activeTargetLang.flag}
               </h3>
               <button
                 onClick={() => setShowTanaManagerModal(false)}
-                className="w-8 h-8 rounded-full bg-[#1A1512] text-[#F2E8D5] font-bold text-xs shadow-xs border border-[#6B7C4F]/30 cursor-pointer flex items-center justify-center"
+                className="w-8 h-8 rounded-full bg-ground text-ink font-bold text-xs shadow-xs border border-line/30 cursor-pointer flex items-center justify-center"
               >
                 ✕
               </button>
@@ -856,13 +856,13 @@ export const Settings: React.FC<SettingsProps> = ({
             <div className="grid grid-cols-2 gap-2 pb-2">
               <button
                 onClick={handleExportCsv}
-                className="py-2.5 px-3 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-xs font-bold text-[#F2E8D5] hover:bg-[#E8802F] hover:text-[#1A1512] transition-all cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-ground border border-line/30 text-xs font-bold text-ink hover:bg-primary hover:text-on-primary transition-all cursor-pointer"
               >
                 Esporta CSV 📊
               </button>
               <button
                 onClick={handleExportJson}
-                className="py-2.5 px-3 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-xs font-bold text-[#F2E8D5] hover:bg-[#E8802F] hover:text-[#1A1512] transition-all cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-ground border border-line/30 text-xs font-bold text-ink hover:bg-primary hover:text-on-primary transition-all cursor-pointer"
               >
                 Esporta JSON 📁
               </button>
@@ -881,12 +881,12 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* Modal: iOS PWA Installation Guidance */}
       {showIosPwaModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-[#6B7C4F]/40 shadow-xl">
+          <div className="bg-surface text-ink rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-line/40 shadow-xl">
             <Mascot pose="reading" size={90} />
-            <h3 className="text-lg font-extrabold font-display text-[#F2E8D5]">
+            <h3 className="text-lg font-extrabold font-display text-ink">
               Aggiungi alla Schermata Home 📲
             </h3>
-            <p className="text-xs text-[#F2E8D5]/80 leading-relaxed text-left bg-[#1A1512] p-3 rounded-2xl border border-[#6B7C4F]/30 space-y-2">
+            <p className="text-xs text-ink/80 leading-relaxed text-left bg-ground p-3 rounded-2xl border border-line/30 space-y-2">
               <span>Su iPhone e iPad, per ricevere le notifiche push quotidiane di Raccoonary:</span>
               <br />
               <strong>1.</strong> Tocca il tasto <strong>Condividi</strong> in basso in Safari (l'icona quadrata con la freccia in su ⬆️).
@@ -909,19 +909,19 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* Modal: Active Profile Reset Confirmation */}
       {showResetModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-red-500">
+          <div className="bg-surface text-ink rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-bad">
             <Mascot pose="thinking" size={90} />
-            <h3 className="text-lg font-extrabold font-display text-[#F2E8D5]">
+            <h3 className="text-lg font-extrabold font-display text-ink">
               Reset profilo {activeTargetLang.name}?
             </h3>
-            <p className="text-xs text-[#F2E8D5]/80 leading-relaxed">
+            <p className="text-xs text-ink/80 leading-relaxed">
               Questa azione cancellerà tutte le parole in tana, la grammatica e i test solo per la lingua <strong>{activeTargetLang.name}</strong>. Gli altri profili lingua rimarranno intatti.
             </p>
 
             <div className="flex gap-2 pt-2">
               <button
                 onClick={() => setShowResetModal(false)}
-                className="flex-1 py-3 rounded-2xl bg-[#1A1512] text-[#F2E8D5]/80 font-bold text-xs cursor-pointer border border-[#6B7C4F]/30"
+                className="flex-1 py-3 rounded-2xl bg-ground text-ink/80 font-bold text-xs cursor-pointer border border-line/30"
               >
                 Annulla
               </button>
@@ -930,7 +930,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   setShowResetModal(false);
                   onResetData();
                 }}
-                className="flex-1 py-3 rounded-2xl bg-red-600 text-white font-bold text-xs cursor-pointer"
+                className="flex-1 py-3 rounded-2xl bg-bad text-white font-bold text-xs cursor-pointer"
               >
                 Sì, cancella {activeTargetLang.name}
               </button>
@@ -942,23 +942,23 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* Modal: Admin Reset Confirmation */}
       {showAdminResetModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-[#C99A3D]">
+          <div className="bg-surface text-ink rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-reward">
             <Mascot pose="thinking" size={90} />
-            <h3 className="text-lg font-extrabold font-display text-[#F2E8D5]">
+            <h3 className="text-lg font-extrabold font-display text-ink">
               Reset Completo Dati Admin
             </h3>
-            <p className="text-xs text-[#F2E8D5]/80 leading-relaxed">
+            <p className="text-xs text-ink/80 leading-relaxed">
               Azzeramento distruttivo per test admin. Verranno eliminati tutti i documenti di vocaboli, grammatica, letture e test di livello su Firestore e in locale.
             </p>
-            <p className="text-xs font-bold text-[#F2E8D5]">
-              Digita <span className="text-red-400 font-mono underline">RESET</span> per confermare:
+            <p className="text-xs font-bold text-ink">
+              Digita <span className="text-bad-ink font-mono underline">RESET</span> per confermare:
             </p>
             <input
               type="text"
               value={adminConfirmInput}
               onChange={(e) => setAdminConfirmInput(e.target.value)}
               placeholder="Scrivi RESET..."
-              className="w-full p-3 rounded-xl bg-[#1A1512] border-2 border-[#6B7C4F]/30 focus:border-[#C99A3D] focus:outline-none text-center font-bold text-sm text-[#F2E8D5]"
+              className="w-full p-3 rounded-xl bg-ground border-2 border-line/30 focus:border-reward focus:outline-none text-center font-bold text-sm text-ink"
             />
 
             <div className="flex gap-2 pt-2">
@@ -967,7 +967,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   setShowAdminResetModal(false);
                   setAdminConfirmInput('');
                 }}
-                className="flex-1 py-3 rounded-2xl bg-[#1A1512] text-[#F2E8D5]/80 font-bold text-xs cursor-pointer border border-[#6B7C4F]/30"
+                className="flex-1 py-3 rounded-2xl bg-ground text-ink/80 font-bold text-xs cursor-pointer border border-line/30"
               >
                 Annulla
               </button>
@@ -980,7 +980,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     onAdminResetData();
                   }
                 }}
-                className="flex-1 py-3 rounded-2xl bg-red-600 text-white font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="flex-1 py-3 rounded-2xl bg-bad text-white font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 Conferma Reset
               </button>
@@ -992,23 +992,23 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* Modal: Simulate New User Total Reset */}
       {showSimulateNewUserModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-red-600 shadow-2xl">
+          <div className="bg-surface text-ink rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-bad shadow-2xl">
             <Mascot pose="thinking" size={90} />
-            <h3 className="text-lg font-extrabold font-display text-[#F2E8D5]">
+            <h3 className="text-lg font-extrabold font-display text-ink">
               Simula Nuovo Utente (Reset Totale)
             </h3>
-            <p className="text-xs text-[#F2E8D5]/80 leading-relaxed">
-              🚨 <strong>Azione distruttiva:</strong> Verrà eliminato l'intero documento <code className="bg-red-950 text-red-300 px-1 rounded font-bold border border-red-700">users/{user.userId}</code> e tutte le sottocollezioni collegate. L'app verrà riavviata al primissimo accesso (nome, lingua, onboarding e tour Rocky).
+            <p className="text-xs text-ink/80 leading-relaxed">
+              🚨 <strong>Azione distruttiva:</strong> Verrà eliminato l'intero documento <code className="bg-bad-soft text-bad-ink px-1 rounded font-bold border border-bad">users/{user.userId}</code> e tutte le sottocollezioni collegate. L'app verrà riavviata al primissimo accesso (nome, lingua, onboarding e tour Rocky).
             </p>
-            <p className="text-xs font-bold text-[#F2E8D5]">
-              Digita <span className="text-red-400 font-mono underline">RESET</span> per confermare:
+            <p className="text-xs font-bold text-ink">
+              Digita <span className="text-bad-ink font-mono underline">RESET</span> per confermare:
             </p>
             <input
               type="text"
               value={simulateNewUserConfirmInput}
               onChange={(e) => setSimulateNewUserConfirmInput(e.target.value)}
               placeholder="Scrivi RESET..."
-              className="w-full p-3 rounded-xl bg-[#1A1512] border-2 border-[#6B7C4F]/30 focus:border-red-600 focus:outline-none text-center font-bold text-sm text-[#F2E8D5]"
+              className="w-full p-3 rounded-xl bg-ground border-2 border-line/30 focus:border-bad focus:outline-none text-center font-bold text-sm text-ink"
             />
 
             <div className="flex gap-2 pt-2">
@@ -1018,7 +1018,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   setShowSimulateNewUserModal(false);
                   setSimulateNewUserConfirmInput('');
                 }}
-                className="flex-1 py-3 rounded-2xl bg-[#1A1512] text-[#F2E8D5]/80 font-bold text-xs cursor-pointer border border-[#6B7C4F]/30"
+                className="flex-1 py-3 rounded-2xl bg-ground text-ink/80 font-bold text-xs cursor-pointer border border-line/30"
               >
                 Annulla
               </button>
@@ -1030,7 +1030,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     await onAdminSimulateNewUser();
                   }
                 }}
-                className="flex-1 py-3 rounded-2xl bg-red-600 text-white font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="flex-1 py-3 rounded-2xl bg-bad text-white font-bold text-xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isSimulatingNewUser ? 'Eliminazione...' : 'Conferma Reset'}
               </button>

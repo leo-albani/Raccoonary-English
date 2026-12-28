@@ -157,20 +157,20 @@ export const Import: React.FC<ImportProps> = ({
           <Mascot pose="digging" size={100} />
         </div>
         <span className="badge-muschio inline-flex">Strumento di Importazione</span>
-        <h1 className="text-2xl sm:text-3xl font-bold font-display text-[#F2E8D5]">
+        <h1 className="text-2xl sm:text-3xl font-bold font-display text-ink">
           Importa i tuoi vocaboli 📥
         </h1>
-        <p className="text-xs sm:text-sm text-[#F2E8D5]/80 leading-relaxed font-medium">
+        <p className="text-xs sm:text-sm text-ink/80 leading-relaxed font-medium">
           Puoi importare i file esportati da Reverso Context (CSV), tabelle Excel (.xlsx) o incollare direttamente un testo.
         </p>
       </div>
 
       {/* Mode Selector */}
-      <div className="bg-[#1A1512] p-1.5 rounded-2xl border border-[#6B7C4F]/30 flex shadow-xs max-w-md mx-auto">
+      <div className="bg-ground p-1.5 rounded-2xl border border-line/30 flex shadow-xs max-w-md mx-auto">
         <button
           onClick={() => setImportSource('file')}
           className={`flex-1 py-2.5 rounded-xl font-bold font-display text-xs transition-all cursor-pointer ${
-            importSource === 'file' ? 'bg-[#E8802F] text-[#1A1512] shadow-xs' : 'text-[#F2E8D5]/70 hover:text-[#F2E8D5]'
+            importSource === 'file' ? 'bg-primary text-on-primary shadow-xs' : 'text-ink/70 hover:text-ink'
           }`}
         >
           📄 File CSV / Excel
@@ -178,7 +178,7 @@ export const Import: React.FC<ImportProps> = ({
         <button
           onClick={() => setImportSource('text')}
           className={`flex-1 py-2.5 rounded-xl font-bold font-display text-xs transition-all cursor-pointer ${
-            importSource === 'text' ? 'bg-[#E8802F] text-[#1A1512] shadow-xs' : 'text-[#F2E8D5]/70 hover:text-[#F2E8D5]'
+            importSource === 'text' ? 'bg-primary text-on-primary shadow-xs' : 'text-ink/70 hover:text-ink'
           }`}
         >
           ✍️ Incolla Testo
@@ -188,13 +188,13 @@ export const Import: React.FC<ImportProps> = ({
       {/* Input Section */}
       <div className="max-w-2xl mx-auto">
         {importSource === 'file' ? (
-          <div className="bento-card border-2 border-dashed border-[#6B7C4F]/40 text-center space-y-4 hover:border-[#E8802F] transition-all">
+          <div className="bento-card border-2 border-dashed border-line/40 text-center space-y-4 hover:border-primary transition-all">
             <div className="text-5xl">📂</div>
             <div className="space-y-1">
-              <p className="text-base font-bold text-[#F2E8D5] font-display">
+              <p className="text-base font-bold text-ink font-display">
                 Trascina qui il tuo file o selezionalo
               </p>
-              <p className="text-xs text-[#859966] font-medium">
+              <p className="text-xs text-moss-ink font-medium">
                 Supporta .csv (Reverso Context), .xlsx, .txt
               </p>
             </div>
@@ -216,7 +216,7 @@ export const Import: React.FC<ImportProps> = ({
               onChange={(e) => setRawText(e.target.value)}
               rows={6}
               placeholder={`Esempio:\napple, mela\nbook, libro\nbeautiful, bello`}
-              className="w-full p-4 rounded-2xl bg-[#1A1512] border border-[#6B7C4F]/35 focus:border-[#E8802F] focus:outline-none text-sm text-[#F2E8D5] placeholder-[#F2E8D5]/40 font-medium leading-relaxed"
+              className="w-full p-4 rounded-2xl bg-ground border border-line/35 focus:border-primary focus:outline-none text-sm text-ink placeholder-ink/40 font-medium leading-relaxed"
             />
             <button
               onClick={handleTextParse}
@@ -233,18 +233,18 @@ export const Import: React.FC<ImportProps> = ({
       {isParsing && (
         <div className="bento-card text-center py-8 space-y-3 max-w-2xl mx-auto">
           <Mascot pose="digging" size={110} speechBubble="Sto scavando per trovare i tuoi vocaboli..." />
-          <p className="text-xs text-[#859966] font-medium">Analisi in corso...</p>
+          <p className="text-xs text-moss-ink font-medium">Analisi in corso...</p>
         </div>
       )}
 
       {/* Success Notification */}
       {successCount !== null && (
-        <div className="bento-card border-2 border-[#6B7C4F] text-center space-y-3 animate-fade-in max-w-2xl mx-auto">
+        <div className="bento-card border-2 border-line text-center space-y-3 animate-fade-in max-w-2xl mx-auto">
           <div className="text-3xl">🎉</div>
-          <h3 className="font-bold font-display text-[#F2E8D5] text-xl">
+          <h3 className="font-bold font-display text-ink text-xl">
             {successCount} parole aggiunte in tana!
           </h3>
-          <p className="text-xs sm:text-sm text-[#859966] font-medium">
+          <p className="text-xs sm:text-sm text-moss-ink font-medium">
             Sono pronte nel tuo sistema di memorizzazione Spaced Repetition.
           </p>
           <button
@@ -260,26 +260,26 @@ export const Import: React.FC<ImportProps> = ({
       {parsedRows.length > 0 && (
         <div className="space-y-4 animate-fade-in max-w-3xl mx-auto">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-base font-bold font-display text-[#F2E8D5]">
+            <h2 className="text-base font-bold font-display text-ink">
               Trovati {parsedRows.length} vocaboli
             </h2>
             <div className="flex gap-3">
               <button
                 onClick={() => toggleSelectAll(true)}
-                className="text-xs font-bold font-display text-[#859966] hover:underline cursor-pointer"
+                className="text-xs font-bold font-display text-moss-ink hover:underline cursor-pointer"
               >
                 Seleziona tutti
               </button>
               <button
                 onClick={() => toggleSelectAll(false)}
-                className="text-xs font-bold font-display text-[#F2E8D5]/60 hover:underline cursor-pointer"
+                className="text-xs font-bold font-display text-ink/60 hover:underline cursor-pointer"
               >
                 Deseleziona
               </button>
             </div>
           </div>
 
-          <div className="bento-card p-2 overflow-hidden max-h-96 overflow-y-auto divide-y divide-[#6B7C4F]/20">
+          <div className="bento-card p-2 overflow-hidden max-h-96 overflow-y-auto divide-y divide-line/20">
             {parsedRows.map((row, idx) => (
               <div key={idx} className="p-3 flex items-center gap-3">
                 <input
@@ -291,7 +291,7 @@ export const Import: React.FC<ImportProps> = ({
                       prev.map((r, i) => (i === idx ? { ...r, selected: checked } : r))
                     );
                   }}
-                  className="w-4 h-4 accent-[#E8802F] cursor-pointer"
+                  className="w-4 h-4 accent-primary cursor-pointer"
                 />
                 <div className="flex-1 grid grid-cols-2 gap-2 text-xs">
                   <input
@@ -303,7 +303,7 @@ export const Import: React.FC<ImportProps> = ({
                         prev.map((r, i) => (i === idx ? { ...r, term: val } : r))
                       );
                     }}
-                    className="p-2.5 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 font-bold text-[#F2E8D5] text-sm focus:outline-none focus:border-[#E8802F]"
+                    className="p-2.5 rounded-xl bg-ground border border-line/30 font-bold text-ink text-sm focus:outline-none focus:border-primary"
                   />
                   <input
                     type="text"
@@ -314,7 +314,7 @@ export const Import: React.FC<ImportProps> = ({
                         prev.map((r, i) => (i === idx ? { ...r, translation: val } : r))
                       );
                     }}
-                    className="p-2.5 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-[#859966] text-sm font-medium focus:outline-none focus:border-[#E8802F]"
+                    className="p-2.5 rounded-xl bg-ground border border-line/30 text-moss-ink text-sm font-medium focus:outline-none focus:border-primary"
                   />
                 </div>
               </div>

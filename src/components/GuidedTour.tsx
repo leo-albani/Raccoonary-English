@@ -174,10 +174,10 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
         <button
           onClick={handleSkip}
           id="btn-tour-skip"
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1A1512]/90 hover:bg-[#1A1512] text-[#F2E8D5] text-xs font-bold border border-[#6B7C4F]/40 backdrop-blur-md shadow-lg transition-all cursor-pointer active:scale-95"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-ground/90 hover:bg-ground text-ink text-xs font-bold border border-line/40 backdrop-blur-md shadow-lg transition-all cursor-pointer active:scale-95"
         >
           <span>{tr('tour.skip')}</span>
-          <X className="w-3.5 h-3.5 text-[#F2E8D5]/80" />
+          <X className="w-3.5 h-3.5 text-ink/80" />
         </button>
       </div>
 
@@ -196,7 +196,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
             }}
           >
             {/* Pulsing ring around highlighted element */}
-            <div className="w-full h-full rounded-2xl border-2 border-[#E8802F] shadow-[0_0_20px_rgba(232,128,47,0.7)] animate-pulse" />
+            <div className="w-full h-full rounded-2xl border-2 border-primary shadow-[0_0_20px_rgba(232,128,47,0.7)] animate-pulse" />
           </div>
 
           {/* Click blocker for backdrop area */}
@@ -217,14 +217,14 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
                 : { top: `${balloonPos.top}px` }),
             }}
           >
-            <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-5 shadow-2xl border-2 border-[#6B7C4F]/40 space-y-4 animate-fade-in relative">
+            <div className="bg-surface text-ink rounded-3xl p-5 shadow-2xl border-2 border-line/40 space-y-4 animate-fade-in relative">
               {/* Header Step Counter */}
-              <div className="flex items-center justify-between border-b border-[#6B7C4F]/25 pb-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#E8802F] uppercase tracking-wider font-display">
-                  <Sparkles className="w-3.5 h-3.5 text-[#E8802F]" />
+              <div className="flex items-center justify-between border-b border-line/25 pb-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-primary uppercase tracking-wider font-display">
+                  <Sparkles className="w-3.5 h-3.5 text-primary" />
                   <span>{tr('tour.guideTitle')}</span>
                 </div>
-                <span className="text-[11px] font-bold text-[#F2E8D5]/70 px-2.5 py-0.5 bg-[#1A1512] rounded-full border border-[#6B7C4F]/30 font-display">
+                <span className="text-[11px] font-bold text-ink/70 px-2.5 py-0.5 bg-ground rounded-full border border-line/30 font-display">
                   {currentStepIndex + 1} / {TOUR_STEPS.length - 1}
                 </span>
               </div>
@@ -235,18 +235,18 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
                   <Mascot pose={currentStep.pose} size={85} />
                 </div>
                 <div className="flex-1 min-w-0 pt-1">
-                  <p className="text-xs sm:text-sm text-[#F2E8D5] font-semibold leading-relaxed">
+                  <p className="text-xs sm:text-sm text-ink font-semibold leading-relaxed">
                     "<ProgressiveText text={stepText} speedMs={80} />"
                   </p>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-1 border-t border-[#6B7C4F]/20">
+              <div className="flex items-center justify-end gap-2 pt-1 border-t border-line/20">
                 <button
                   onClick={handleNext}
                   id="btn-tour-next"
-                  className="px-5 py-2.5 rounded-2xl bg-[#E8802F] hover:bg-[#d87425] text-[#1A1512] text-xs font-extrabold shadow-md flex items-center gap-2 transition-all cursor-pointer active:scale-95 font-display"
+                  className="px-5 py-2.5 rounded-2xl bg-primary hover:bg-primary text-on-primary text-xs font-extrabold shadow-md flex items-center gap-2 transition-all cursor-pointer active:scale-95 font-display"
                 >
                   <span>{tr('tour.next')}</span>
                   <ChevronRight className="w-4 h-4" />
@@ -260,16 +260,16 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
       {/* Fallback if target element not found */}
       {!isFinalStep && !spotlight && (
         <div className="fixed inset-0 bg-black/80 z-[105] flex items-center justify-center p-4">
-          <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-6 max-w-sm w-full shadow-2xl border-2 border-[#6B7C4F]/40 text-center space-y-4">
+          <div className="bg-surface text-ink rounded-3xl p-6 max-w-sm w-full shadow-2xl border-2 border-line/40 text-center space-y-4">
             <div className="flex justify-center">
               <Mascot pose={currentStep.pose} size={100} />
             </div>
-            <p className="text-sm font-semibold text-[#F2E8D5]">"<ProgressiveText text={stepText} speedMs={80} />"</p>
+            <p className="text-sm font-semibold text-ink">"<ProgressiveText text={stepText} speedMs={80} />"</p>
             <div className="flex justify-center pt-2">
               <button
                 onClick={handleNext}
                 id="btn-tour-next-fallback"
-                className="px-6 py-2.5 rounded-2xl bg-[#E8802F] text-[#1A1512] text-xs font-extrabold shadow-md flex items-center gap-2 font-display cursor-pointer"
+                className="px-6 py-2.5 rounded-2xl bg-primary text-on-primary text-xs font-extrabold shadow-md flex items-center gap-2 font-display cursor-pointer"
               >
                 <span>{tr('tour.next')}</span>
                 <ChevronRight className="w-4 h-4" />
@@ -282,7 +282,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
       {/* Final Step - Centered Modal */}
       {isFinalStep && (
         <div className="fixed inset-0 bg-black/85 z-[110] flex items-center justify-center p-4 backdrop-blur-xs animate-fade-in">
-          <div className="bg-[#2B2622] text-[#F2E8D5] rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border-2 border-[#6B7C4F]/40 text-center space-y-5">
+          <div className="bg-surface text-ink rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border-2 border-line/40 text-center space-y-5">
             <div className="flex justify-center pt-1">
               <div className="relative">
                 <Mascot pose="happy" size={130} />
@@ -291,10 +291,10 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-xl sm:text-2xl font-extrabold font-display text-[#F2E8D5]">
+              <h3 className="text-xl sm:text-2xl font-extrabold font-display text-ink">
                 {tr('tour.finalTitle')}
               </h3>
-              <p className="text-sm sm:text-base text-[#F2E8D5]/80 font-medium leading-relaxed px-2">
+              <p className="text-sm sm:text-base text-ink/80 font-medium leading-relaxed px-2">
                 "{stepText}"
               </p>
             </div>
@@ -305,7 +305,7 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
                 id="btn-tour-finish"
                 className="btn-zucca w-full py-3.5 px-6 text-base shadow-lg cursor-pointer flex items-center justify-center gap-2"
               >
-                <Sparkles className="w-5 h-5 text-[#1A1512]" />
+                <Sparkles className="w-5 h-5 text-on-primary" />
                 <span>{tr('tour.finish')}</span>
               </button>
             </div>

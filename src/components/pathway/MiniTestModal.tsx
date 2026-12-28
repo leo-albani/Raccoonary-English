@@ -127,23 +127,23 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-60 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fade-in">
-      <div className="bg-[#2B2622] text-[#F2E8D5] border-2 border-[#E8802F]/40 rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl relative">
+      <div className="bg-surface text-ink border-2 border-primary/40 rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl relative">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#6B7C4F]/25 flex items-center justify-between bg-[#1A1512]/60 shrink-0">
+        <div className="px-5 py-4 border-b border-line/25 flex items-center justify-between bg-ground/60 shrink-0">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-[#E8802F] text-[#1A1512] flex items-center justify-center font-black font-display text-sm">
+            <span className="w-8 h-8 rounded-xl bg-primary text-on-primary flex items-center justify-center font-black font-display text-sm">
               🎯
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#E8802F] font-display">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-primary font-display">
                   Mini-Test Salto di Livello
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-[#6B7C4F]/30 text-[#859966] text-[10px] font-black">
+                <span className="px-1.5 py-0.5 rounded-md bg-moss/30 text-moss-ink text-[10px] font-black">
                   Verso {nextLevel}
                 </span>
               </div>
-              <h3 className="text-sm sm:text-base font-extrabold font-display text-[#F2E8D5]">
+              <h3 className="text-sm sm:text-base font-extrabold font-display text-ink">
                 Anteprima Livello {nextLevel} (10 Domande)
               </h3>
             </div>
@@ -152,7 +152,7 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl bg-[#1A1512] border border-[#6B7C4F]/30 text-[#F2E8D5]/70 hover:text-[#F2E8D5] hover:border-[#E8802F] flex items-center justify-center transition-all cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-ground border border-line/30 text-ink/70 hover:text-ink hover:border-primary flex items-center justify-center transition-all cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -163,7 +163,7 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
           {loading ? (
             <div className="py-12 text-center space-y-4">
               <Mascot pose="thinking" size={120} speechBubble={`Preparo 10 domande per testare il livello ${nextLevel}...`} />
-              <p className="text-sm font-extrabold font-display text-[#F2E8D5]">Generazione Mini-Test in corso...</p>
+              <p className="text-sm font-extrabold font-display text-ink">Generazione Mini-Test in corso...</p>
             </div>
           ) : isFinished ? (
             /* Result Screen */
@@ -179,13 +179,13 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
               />
 
               <div className="space-y-1">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#859966] font-display">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-moss-ink font-display">
                   Esito Mini-Test
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-black font-display text-[#F2E8D5]">
+                <h2 className="text-2xl sm:text-3xl font-black font-display text-ink">
                   {score} / {totalQ} Corrette ({Math.round((score / totalQ) * 100)}%)
                 </h2>
-                <p className="text-xs sm:text-sm font-medium text-[#F2E8D5]/75 max-w-sm mx-auto">
+                <p className="text-xs sm:text-sm font-medium text-ink/75 max-w-sm mx-auto">
                   {isPassed
                     ? `Hai dimostrato un'ottima padronanza! Ti consiglio vivamente di fare il Test di Livello completo per ufficializzare il passaggio a ${nextLevel}.`
                     : `Il livello ${nextLevel} richiede ancora qualche piccolo passo. Puoi rinforzare le tue conoscenze con un nuovo percorso guidato.`}
@@ -243,11 +243,11 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
             <div className="space-y-5 animate-fade-in">
               {/* Progress */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-bold text-[#859966] font-display">
+                <div className="flex justify-between text-xs font-bold text-moss-ink font-display">
                   <span>Domanda {currentIdx + 1} di {totalQ}</span>
                   <span className="capitalize">Livello {nextLevel}</span>
                 </div>
-                <div className="progress-track h-2 bg-[#1A1512] border border-[#6B7C4F]/25">
+                <div className="progress-track h-2 bg-ground border border-line/25">
                   <div
                     className="progress-fill progress-fill-zucca"
                     style={{ width: `${((currentIdx + 1) / totalQ) * 100}%` }}
@@ -256,11 +256,11 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
               </div>
 
               {/* Question Card */}
-              <div className="bg-[#1A1512] p-5 rounded-3xl border border-[#6B7C4F]/30 space-y-2 shadow-md">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#859966] font-display">
+              <div className="bg-ground p-5 rounded-3xl border border-line/30 space-y-2 shadow-md">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-moss-ink font-display">
                   Argomento: {currentQ.argomento || 'Mini-Test'}
                 </span>
-                <h3 className="text-base sm:text-lg font-bold font-display text-[#F2E8D5] leading-relaxed">
+                <h3 className="text-base sm:text-lg font-bold font-display text-ink leading-relaxed">
                   {currentQ.domanda}
                 </h3>
               </div>
@@ -279,13 +279,13 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
                       className={`p-4 rounded-2xl border-2 font-display text-sm font-bold text-left transition-all cursor-pointer ${
                         isChecked
                           ? isCorrectOpt
-                            ? 'bg-[#6B7C4F]/30 border-[#6B7C4F] text-[#859966]'
+                            ? 'bg-moss/30 border-line text-moss-ink'
                             : isSelected
-                            ? 'bg-red-950/40 border-red-500 text-red-300'
-                            : 'bg-[#1A1512] border-white/5 opacity-40'
+                            ? 'bg-bad-soft/40 border-bad text-bad-ink'
+                            : 'bg-ground border-white/5 opacity-40'
                           : isSelected
-                          ? 'bg-[#E8802F]/20 border-[#E8802F] text-[#E8802F]'
-                          : 'bg-[#1A1512] border-[#6B7C4F]/20 hover:border-[#6B7C4F] text-[#F2E8D5]'
+                          ? 'bg-primary/20 border-primary text-primary'
+                          : 'bg-ground border-line/20 hover:border-line text-ink'
                       }`}
                     >
                       {opt}
@@ -305,9 +305,9 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
                   Verifica risposta
                 </button>
               ) : (
-                <div className="p-4 rounded-2xl bg-[#1A1512] border border-[#6B7C4F]/30 space-y-2 animate-fade-in">
+                <div className="p-4 rounded-2xl bg-ground border border-line/30 space-y-2 animate-fade-in">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#F2E8D5]">
+                    <span className="text-xs font-bold text-ink">
                       {selectedOption?.trim().toLowerCase() === currentQ.rispostaCorretta.trim().toLowerCase()
                         ? '✅ Risposta Esatta!'
                         : '💡 Spiegazione:'}
@@ -320,7 +320,7 @@ export const MiniTestModal: React.FC<MiniTestModalProps> = ({
                       {currentIdx + 1 < totalQ ? 'Prossima →' : 'Vedi Risultato 🏁'}
                     </button>
                   </div>
-                  <p className="text-xs text-[#F2E8D5]/70 font-medium">
+                  <p className="text-xs text-ink/70 font-medium">
                     {currentQ.spiegazione || `La risposta corretta è "${currentQ.rispostaCorretta}".`}
                   </p>
                 </div>

@@ -1,12 +1,22 @@
 import React, { useState } from 'react';
+import {
+  BookOpenText,
+  ChevronDown,
+  ChevronRight,
+  FileUp,
+  Flame,
+  GraduationCap,
+  MessagesSquare,
+  Mic,
+  Nut,
+} from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
-import { ProgressiveText } from '../components/ProgressiveText';
 import { UserProfile, VocabItem, SharedLanguagePairContent, CEFRLevel, GrammarTopicProgress, ExerciseError } from '../types';
 import { TARGET_LANGUAGES } from '../data/languages';
 import { GRAMMAR_SYLLABUS } from '../data/grammarSyllabus';
 import { NavTab } from '../components/Navigation';
 import { TanaManager } from '../components/TanaManager';
-import { genderedWord } from '../utils/gender';
+import { TailBoxes } from '../ui/TailRings';
 import { playSound } from '../services/sound';
 
 const CEFR_LEVELS: CEFRLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -18,6 +28,14 @@ const CEFR_LEVEL_DETAILS: { level: CEFRLevel; title: string; desc: string }[] = 
   { level: 'B2', title: 'Intermedio Superiore', desc: 'Fluidità spontanea e testi complessi' },
   { level: 'C1', title: 'Avanzato', desc: 'Espressione flessibile e sfumature' },
   { level: 'C2', title: 'Padronanza', desc: 'Comprensione e precisione da madrelingua' },
+];
+
+const ACTIVITIES: Array<{ tab: NavTab; title: string; note: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { tab: 'grammar', title: 'Grammatica', note: 'Regole spiegate ed esercizi sul tuo livello', icon: GraduationCap },
+  { tab: 'reading', title: 'Letture', note: 'Testi brevi con domande di comprensione', icon: BookOpenText },
+  { tab: 'pronunciation', title: 'Pronuncia', note: 'Ti registri e senti dove sbagli', icon: Mic },
+  { tab: 'scenarios', title: 'Scenari', note: 'Dialoghi per situazioni reali', icon: MessagesSquare },
+  { tab: 'import', title: 'Aggiungi parole', note: 'Da un file o da una lista incollata', icon: FileUp },
 ];
 
 interface HomeProps {
@@ -135,81 +153,70 @@ export const Home: React.FC<HomeProps> = ({
     ? isObj1Complete && isObj2Complete
     : isObj1Complete && isObj2Complete && isObj3Complete;
 
-  // Last test date formatting
   const formattedLastTestDate = (() => {
     if (!user.lastTestDate) return null;
-    const diffMs = Date.now() - user.lastTestDate;
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-    if (diffDays <= 0) return 'Oggi';
-    if (diffDays === 1) return 'Ieri';
+    const diffDays = Math.floor((Date.now() - user.lastTestDate) / (1000 * 60 * 60 * 24));
+    if (diffDays <= 0) return 'oggi';
+    if (diffDays === 1) return 'ieri';
     return `${diffDays} giorni fa`;
   })();
 
-  // Contextual greeting
+  const dueErrors = exerciseErrors.filter((e) => e.nextReviewAt <= now);
+  const dueTotal = dueItems.length + dueErrors.length;
+  const minutes = Math.max(1, Math.round((Math.min(dueTotal, 20) * 20) / 60));
+  const boxCounts = [1, 2, 3, 4, 5].map((b) => vocabItems.filter((v) => Math.min(5, Math.max(1, v.box || 1)) === b).length);
+
+  const objectives = isMaxLevel ? [isObj1Complete, isObj2Complete] : [isObj1Complete, isObj2Complete, isObj3Complete];
+  const objectivesDone = objectives.filter(Boolean).length;
+  const pathPercent = Math.round(
+    (isMaxLevel ? obj1Percent + obj2Percent : obj1Percent + obj2Percent + obj3Percent) / objectives.length
+  );
+
   const hour = new Date().getHours();
-  let timeGreeting = 'Buondì';
-  if (hour >= 18 || hour < 5) timeGreeting = 'Buonasera';
-  else if (hour >= 12) timeGreeting = 'Buon pomeriggio';
+  const timeGreeting = hour >= 18 || hour < 5 ? 'Buonasera' : hour >= 12 ? 'Buon pomeriggio' : 'Buongiorno';
+  const name = user.firstName || user.username || '';
 
-  const namePart = user.username ? user.username.toUpperCase() : user.firstName ? user.firstName.toUpperCase() : '';
-  const titleWord = genderedWord(user.gender, 'ESPLORATORE', 'ESPLORATRICE', '');
-
-  let headerGreeting = timeGreeting.toUpperCase();
-  if (titleWord && namePart) {
-    headerGreeting += `, ${titleWord} ${namePart}`;
-  } else if (titleWord && !namePart) {
-    headerGreeting += `, ${titleWord}`;
-  } else if (!titleWord && namePart) {
-    headerGreeting += `, ${namePart}`;
+  let headline = 'Sei in pari per oggi';
+  let subline = 'Nessuna parola in scadenza. Puoi allenarti lo stesso sulle più deboli.';
+  let cta = 'Allenamento libero';
+  let ctaAction = onStartReview;
+  let pose: 'reading' | 'happy' | 'digging' = 'happy';
+  if (totalCount === 0) {
+    headline = 'La tana è vuota';
+    subline = 'Aggiungi le prime parole: da una lista, da un file o cercandole nel traduttore.';
+    cta = 'Aggiungi parole';
+    ctaAction = () => onNavigate('import');
+    pose = 'digging';
+  } else if (dueTotal > 0) {
+    headline = dueTotal === 1 ? '1 parola da ripassare' : `${dueTotal} parole da ripassare`;
+    subline = dueTotal > 20 ? `Sessioni da 20, circa ${minutes} minuti l'una` : `Circa ${minutes} ${minutes === 1 ? 'minuto' : 'minuti'}`;
+    cta = 'Inizia il ripasso';
+    pose = 'reading';
   }
 
-  const raccoonGreeting =
-    dueItems.length > 0
-      ? `Ci sono ${dueItems.length} parole pronte per il ripasso oggi.`
-      : totalCount === 0
-      ? 'La tana è pronta per iniziare a salvare i tuoi primi vocaboli.'
-      : 'Tutti i vocaboli in tana sono in pari per oggi!';
-
   return (
-    <div className="pb-16 pt-16 sm:pt-14 px-4 sm:px-6 max-w-5xl mx-auto space-y-8 select-none">
-      {/* 1. Saluto + Livello Attivo in Grande Evidenza (Direttamente su sfondo scuro, senza card box) */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-5 relative text-[#F2E8D5]">
-        <div className="flex items-start sm:items-center gap-4">
-          <div className="relative shrink-0">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 bg-[#2B2622] rounded-full border-2 border-[#6B7C4F]/40 flex items-center justify-center overflow-hidden shadow-lg">
-              <Mascot
-                pose={dueItems.length > 0 ? 'greeting' : 'happy'}
-                size={72}
-                activeOutfit={user.activeOutfit}
-              />
-            </div>
-          </div>
+    <div className="max-w-xl mx-auto pb-28">
+      {/* Today: the one thing to do, on the raccoon's canvas */}
+      <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-5 pt-[max(env(safe-area-inset-top),1rem)]">
+        <div className="flex items-center justify-between gap-3">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowProfileMenu((prev) => !prev)}
+              className="flex items-center gap-1.5 h-9 pl-2.5 pr-2 rounded-full bg-white/60 text-sm font-bold cursor-pointer"
+              aria-haspopup="menu"
+              aria-expanded={showProfileMenu}
+            >
+              <span aria-hidden="true">{activeLang.flag}</span>
+              <span>{activeLang.name}</span>
+              <ChevronDown className="w-4 h-4 opacity-60" />
+            </button>
 
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-black uppercase tracking-wider text-[#859966] font-display">
-                {headerGreeting}
-              </span>
-
-              {/* Language Switcher Pill */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowProfileMenu((prev) => !prev)}
-                  className="flex items-center gap-1.5 bg-[#2B2622]/90 hover:bg-[#2B2622] px-3 py-1 rounded-full border border-[#6B7C4F]/40 hover:border-[#E8802F] shadow-xs text-[#F2E8D5] font-bold text-xs cursor-pointer transition-all active:scale-95"
-                  title="Cambia o aggiungi lingua"
-                >
-                  <span className="text-sm">{activeLang.flag}</span>
-                  <span className="font-display">{activeLang.name}</span>
-                  <span className="text-[#859966] text-[10px]">▾</span>
-                </button>
-
-                {/* Dropdown Menu */}
-                {showProfileMenu && (
-                  <>
-                    <div className="fixed inset-0 z-30" onClick={() => setShowProfileMenu(false)} />
-                    <div className="absolute top-full left-0 mt-2 w-64 bg-[#2B2622] rounded-2xl border-2 border-[#6B7C4F]/40 shadow-2xl p-2 z-40 space-y-1 animate-in fade-in zoom-in-95 duration-150 text-[#F2E8D5]">
-                      <div className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#F2E8D5]/50 font-display">
+            {showProfileMenu && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setShowProfileMenu(false)} />
+                <div className="absolute top-full left-0 mt-2 w-64 bg-surface rounded-2xl border border-edge shadow-float p-2 z-40 space-y-1 text-ink animate-fade-in">
+                      <div className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-ink/50 font-display">
                         I tuoi profili lingua
                       </div>
                       {userProfiles.map((code) => {
@@ -229,344 +236,185 @@ export const Home: React.FC<HomeProps> = ({
                             }}
                             className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between font-bold text-xs transition-all cursor-pointer ${
                               isActive
-                                ? 'bg-[#E8802F] text-[#1A1512] shadow-xs'
-                                : 'hover:bg-[#1A1512] text-[#F2E8D5]'
+                                ? 'bg-primary text-on-primary shadow-xs'
+                                : 'hover:bg-ground text-ink'
                             }`}
                           >
                             <span className="flex items-center gap-2.5">
                               <span className="text-lg">{lang.flag}</span>
                               <span className="font-display text-sm">{lang.name}</span>
                             </span>
-                            {isActive && <span className="font-black text-sm text-[#1A1512]">✓</span>}
+                            {isActive && <span className="font-black text-sm text-on-primary">✓</span>}
                           </button>
                         );
                       })}
 
                       {availableLanguages.length > 0 && (
-                        <div className="pt-1 mt-1 border-t border-[#6B7C4F]/20">
+                        <div className="pt-1 mt-1 border-t border-line/20">
                           <button
                             type="button"
                             onClick={() => {
                               setShowProfileMenu(false);
                               setShowAddModal(true);
                             }}
-                            className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-2 font-bold text-xs text-[#E8802F] hover:bg-[#E8802F]/10 transition-all cursor-pointer border border-dashed border-[#E8802F]/40 font-display"
+                            className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-2 font-bold text-xs text-primary hover:bg-primary/10 transition-all cursor-pointer border border-dashed border-primary/40 font-display"
                           >
                             <span className="text-sm">➕</span>
                             <span>Aggiungi lingua</span>
                           </button>
                         </div>
                       )}
-                    </div>
-                  </>
-                )}
-              </div>
+                </div>
+              </>
+            )}
+          </div>
 
-              {/* Direct button to "La mia tana" */}
-              <button
-                type="button"
-                onClick={() => {
-                  playSound('acorn');
-                  setShowTanaManagerModal(true);
-                }}
-                id="btn-direct-tana-vocab"
-                className="flex items-center gap-1.5 bg-[#6B7C4F]/25 hover:bg-[#6B7C4F]/45 text-[#F2E8D5] border border-[#6B7C4F]/60 hover:border-[#859966] px-3 py-1 rounded-full shadow-xs text-xs font-black font-display cursor-pointer transition-all active:scale-95 group"
-                title="Apri La mia tana per consultare tutte le parole salvate"
-              >
-                <span className="text-xs group-hover:scale-110 transition-transform">📚</span>
-                <span>Tana ({totalCount})</span>
-                <span className="text-[#859966] group-hover:text-[#F2E8D5] transition-transform font-black">→</span>
-              </button>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl font-black font-display text-[#F2E8D5] leading-tight">
-              La tua tana di {activeLang.name}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#F2E8D5]/75 font-medium leading-snug">
-              <ProgressiveText text={raccoonGreeting} speedMs={75} />
-            </p>
+          <div className="flex items-center gap-2 text-sm font-bold tabular-nums">
+            <span className="flex items-center gap-1 h-9 px-2.5 rounded-full bg-white/60" title="Giorni di fila">
+              <Flame className="w-4 h-4 text-[#c8463b]" />
+              {user.streakCount || 0}
+            </span>
+            <span className="flex items-center gap-1 h-9 px-2.5 rounded-full bg-white/60" title="Ghiande">
+              <Nut className="w-4 h-4 text-[#8a5a00]" />
+              {user.totalAcorns || 0}
+            </span>
           </div>
         </div>
 
-        {/* 2. Livello di Studio Attivo in Grande Evidenza (Al posto di Streak & Ghiande) */}
-        <div id="tour-target-streak" className="shrink-0">
-          {user.livelloStudioAttivo || user.currentLevel ? (
-            <button
-              type="button"
-              onClick={() => {
-                playSound('acorn');
-                setShowLevelModal(true);
-              }}
-              className="w-full md:w-auto text-left bg-gradient-to-br from-[#2B2622] to-[#1E1916] hover:from-[#342D28] hover:to-[#26201D] border-2 border-[#6B7C4F]/50 hover:border-[#E8802F] p-3.5 sm:p-4 rounded-3xl shadow-xl transition-all active:scale-98 cursor-pointer flex items-center justify-between md:justify-start gap-4 group"
-              title="Livello CEFR attivo. Tocca per cambiare o sostenere il test di livello"
-            >
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#6B7C4F] text-[#1A1512] flex items-center justify-center font-black font-display text-2xl sm:text-3xl shadow-md group-hover:scale-105 transition-transform shrink-0">
-                {currentStudyLevel}
-              </div>
-              <div className="pr-2">
-                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-[#859966] font-display block">
-                  Livello di studio attivo
-                </span>
-                <span className="text-base sm:text-lg font-black font-display text-[#F2E8D5] group-hover:text-[#E8802F] transition-colors block leading-tight">
-                  {levelDetail.title}
-                </span>
-                <span className="text-[11px] text-[#F2E8D5]/60 font-medium block mt-0.5">
-                  Tocca per dettagli o test →
-                </span>
-              </div>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                playSound('acorn');
-                onOpenLevelTest();
-              }}
-              className="w-full md:w-auto text-left bg-gradient-to-br from-[#2B2622] to-[#1E1916] hover:from-[#342D28] hover:to-[#26201D] border-2 border-[#E8802F]/50 hover:border-[#E8802F] p-3.5 sm:p-4 rounded-3xl shadow-xl transition-all active:scale-98 cursor-pointer flex items-center justify-between md:justify-start gap-4 group"
-              title="Scopri il tuo livello con il test adattivo"
-            >
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#E8802F] text-[#1A1512] flex items-center justify-center text-2xl sm:text-3xl shadow-md group-hover:scale-105 transition-transform shrink-0">
-                🎯
-              </div>
-              <div className="pr-2">
-                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-[#E8802F] font-display block">
-                  Test Adattivo CEFR
-                </span>
-                <span className="text-base sm:text-lg font-black font-display text-[#F2E8D5] group-hover:text-[#E8802F] transition-colors block leading-tight">
-                  Scopri il tuo livello
-                </span>
-                <span className="text-[11px] text-[#859966] font-bold block mt-0.5">
-                  Inizia subito il test →
-                </span>
-              </div>
-            </button>
-          )}
+        <div className="flex items-end gap-1 mt-2">
+          <div className="flex-1 min-w-0 pb-3">
+            <p className="text-sm opacity-70">
+              {timeGreeting}
+              {name ? `, ${name}` : ''}
+            </p>
+            <h1 className="text-[1.75rem] leading-[1.15] font-bold mt-1 text-balance">{headline}</h1>
+            <p className="text-sm opacity-75 mt-1.5">{subline}</p>
+          </div>
+          <Mascot pose={pose} size={136} variant="blend" disableEntrance className="-mr-3 -mb-1" />
         </div>
+
+        <button type="button" onClick={ctaAction} className="btn-zucca w-full text-base mt-1">
+          {cta}
+        </button>
       </header>
 
-      {/* 3. Percorso CEFR: Banner/Poster Integrato nella Pagina */}
-      <section id="tour-target-word-burrow">
-        <div
-          onClick={() => {
-            playSound('review');
-            onNavigate('pathway');
-          }}
-          className="bg-gradient-to-br from-[#2B2622] via-[#332A24] to-[#241F1C] rounded-[28px] p-6 sm:p-8 border border-[#6B7C4F]/35 hover:border-[#E8802F]/70 text-[#F2E8D5] cursor-pointer group transition-all duration-300 shadow-2xl relative overflow-hidden space-y-5"
-          title="Tocca per aprire il percorso a schermo intero"
-        >
-          {/* Ambient Glow accents */}
-          <div className="absolute top-0 right-0 w-72 h-72 bg-[#6B7C4F]/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-          <div className="absolute bottom-0 left-0 w-48 h-48 bg-[#E8802F]/10 rounded-full blur-2xl pointer-events-none -ml-12 -mb-12" />
-
-          {/* Banner Top Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative z-10">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#1A1512] border border-[#6B7C4F]/40 flex items-center justify-center text-2xl group-hover:scale-105 transition-transform shadow-md shrink-0">
-                🧭
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-[#859966] font-display">
-                    Percorso Guidato CEFR
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#6B7C4F] text-[#1A1512] text-[10px] font-black font-display shadow-xs">
-                    Livello {currentStudyLevel}
-                  </span>
-                </div>
-                <h2 className="text-xl sm:text-2xl font-black font-display text-[#F2E8D5] group-hover:text-[#E8802F] transition-colors leading-tight mt-0.5">
-                  {isMaxLevel
-                    ? 'Traguardo Livello C2 (Padronanza)'
-                    : `Verso il livello ${nextLevel}`}
-                </h2>
-              </div>
+      <div className="px-5 space-y-8 mt-7">
+        {/* The den: how well the saved words are known */}
+        {totalCount > 0 && (
+          <section aria-labelledby="tana-title">
+            <div className="flex items-baseline justify-between mb-3">
+              <h2 id="tana-title" className="text-lg font-bold">
+                La tua tana
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowTanaManagerModal(true)}
+                className="text-sm font-bold text-primary cursor-pointer py-1"
+              >
+                Vedi le {totalCount} parole
+              </button>
             </div>
+            <TailBoxes counts={boxCounts} onSelect={() => setShowTanaManagerModal(true)} />
+          </section>
+        )}
 
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <span className="text-xs sm:text-sm font-black font-display text-[#859966] bg-[#1A1512]/80 px-3.5 py-1.5 rounded-full border border-[#6B7C4F]/30">
-                {Math.round((obj1Percent + obj2Percent + (isMaxLevel ? 100 : obj3Percent)) / (isMaxLevel ? 2 : 3))}% completato
-              </span>
-            </div>
-          </div>
-
-          {/* Progress Bar & Stage Indicator */}
-          <div className="space-y-2 relative z-10">
-            <div className="progress-track h-2.5 bg-[#1A1512] border border-[#6B7C4F]/30 rounded-full overflow-hidden">
-              <div
-                className="progress-fill progress-fill-zucca h-full transition-all duration-500 rounded-full"
-                style={{
-                  width: `${Math.round((obj1Percent + obj2Percent + (isMaxLevel ? 100 : obj3Percent)) / (isMaxLevel ? 2 : 3))}%`,
-                }}
-              />
-            </div>
-
-            <div className="flex items-center justify-between text-xs text-[#F2E8D5]/70 font-medium px-0.5">
-              <span>
-                {allObjectivesComplete ? '🎯 Checkpoint finale pronto!' : `${(isObj1Complete ? 1 : 0) + (isObj2Complete ? 1 : 0) + (isObj3Complete ? 1 : 0)}/3 obiettivi completati`}
-              </span>
-              <span>8 lezioni sequenziali + checkpoint</span>
-            </div>
-          </div>
-
-          {/* Action Button embedded in banner */}
-          <div className="pt-1 relative z-10">
+        {/* Level and guided path */}
+        <section aria-labelledby="path-title" className="bento-card">
+          <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                playSound('review');
-                onNavigate('pathway');
-              }}
-              className="btn-zucca w-full py-3.5 px-6 font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-xl hover:shadow-2xl transition-all cursor-pointer rounded-2xl"
+              onClick={() => setShowLevelModal(true)}
+              className="shrink-0 w-16 h-16 rounded-2xl bg-primary text-on-primary font-word text-2xl font-bold flex items-center justify-center cursor-pointer"
+              aria-label={`Livello ${currentStudyLevel}, cambia livello`}
             >
-              <span>🧭</span>
-              <span>Vai al percorso a schermo intero</span>
-              <span className="text-lg">→</span>
+              {currentStudyLevel}
+            </button>
+            <div className="min-w-0 flex-1">
+              <h2 id="path-title" className="text-lg font-bold leading-tight">
+                {levelDetail.title}
+                {nextLevel ? `, verso ${nextLevel}` : ''}
+              </h2>
+              <p className="text-sm text-muted mt-0.5">
+                {allObjectivesComplete
+                  ? 'Obiettivi completati: puoi fare il test di livello'
+                  : `${objectivesDone} di ${objectives.length} obiettivi completati`}
+              </p>
+            </div>
+          </div>
+
+          <div className="progress-track mt-4">
+            <div className="progress-fill progress-fill-zucca" style={{ width: `${Math.max(pathPercent, 3)}%` }} />
+          </div>
+
+          <div className="flex gap-2.5 mt-4">
+            <button type="button" onClick={() => onNavigate('pathway')} className="btn-secondary flex-1 text-sm">
+              Vai al percorso
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playSound('levelAchieved');
+                onOpenLevelTest();
+              }}
+              className="btn-secondary text-sm"
+            >
+              Test di livello
             </button>
           </div>
-        </div>
-      </section>
+          {formattedLastTestDate && (
+            <p className="text-xs text-muted mt-3">
+              Ultimo test: {formattedLastTestDate}
+              {user.currentLevel ? `, risultato ${user.currentLevel}` : ''}
+            </p>
+          )}
+        </section>
 
-      {/* 4. Griglia Attività di Studio (Senza riquadro card, icone e testo direttamente su sfondo scuro come icone app) */}
-      <section className="space-y-3">
-        <h2 className="text-base sm:text-lg font-black font-display text-[#F2E8D5] flex items-center gap-2">
-          <span>⚡</span>
-          <span>Attività di Studio</span>
-        </h2>
-
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-4 pt-1">
-          {/* Tile 1: Grammatica */}
-          <button
-            type="button"
-            onClick={() => onNavigate('grammar')}
-            className="flex flex-col items-center justify-start text-center gap-2 group cursor-pointer p-2 rounded-2xl hover:bg-[#2B2622]/40 transition-colors"
-          >
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#2B2622] group-hover:bg-[#38312B] group-hover:scale-105 border border-[#6B7C4F]/30 group-hover:border-[#859966] flex items-center justify-center text-2xl sm:text-3xl shadow-md transition-all active:scale-95">
-              🌲
-            </div>
-            <span className="text-xs sm:text-sm font-black font-display text-[#F2E8D5] group-hover:text-[#859966] transition-colors leading-tight">
-              Grammatica
-            </span>
-          </button>
-
-          {/* Tile 2: Letture */}
-          <button
-            type="button"
-            onClick={() => onNavigate('reading')}
-            className="flex flex-col items-center justify-start text-center gap-2 group cursor-pointer p-2 rounded-2xl hover:bg-[#2B2622]/40 transition-colors"
-          >
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#2B2622] group-hover:bg-[#38312B] group-hover:scale-105 border border-[#6B7C4F]/30 group-hover:border-[#C99A3D] flex items-center justify-center text-2xl sm:text-3xl shadow-md transition-all active:scale-95">
-              📚
-            </div>
-            <span className="text-xs sm:text-sm font-black font-display text-[#F2E8D5] group-hover:text-[#C99A3D] transition-colors leading-tight">
-              Letture
-            </span>
-          </button>
-
-          {/* Tile 3: Ripasso Vocaboli */}
-          <button
-            type="button"
-            onClick={() => {
-              if (onStartReview) onStartReview();
-              else onNavigate('memorize');
-            }}
-            className="flex flex-col items-center justify-start text-center gap-2 group cursor-pointer p-2 rounded-2xl hover:bg-[#2B2622]/40 transition-colors relative"
-          >
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#2B2622] group-hover:bg-[#38312B] group-hover:scale-105 border border-[#6B7C4F]/30 group-hover:border-[#E8802F] flex items-center justify-center text-2xl sm:text-3xl shadow-md transition-all active:scale-95 relative">
-              {dueItems.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#E8802F] border-2 border-[#1A1512] animate-pulse" />
-              )}
-              ⚡
-            </div>
-            <span className="text-xs sm:text-sm font-black font-display text-[#F2E8D5] group-hover:text-[#E8802F] transition-colors leading-tight">
-              Ripasso
-            </span>
-          </button>
-
-          {/* Tile 4: Pronuncia */}
-          <button
-            type="button"
-            onClick={() => onNavigate('pronunciation')}
-            className="flex flex-col items-center justify-start text-center gap-2 group cursor-pointer p-2 rounded-2xl hover:bg-[#2B2622]/40 transition-colors"
-          >
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#2B2622] group-hover:bg-[#38312B] group-hover:scale-105 border border-[#6B7C4F]/30 group-hover:border-[#E8802F] flex items-center justify-center text-2xl sm:text-3xl shadow-md transition-all active:scale-95">
-              🎙️
-            </div>
-            <span className="text-xs sm:text-sm font-black font-display text-[#F2E8D5] group-hover:text-[#E8802F] transition-colors leading-tight">
-              Pronuncia
-            </span>
-          </button>
-
-          {/* Tile 5: Scenari */}
-          <button
-            type="button"
-            onClick={() => onNavigate('scenarios')}
-            className="flex flex-col items-center justify-start text-center gap-2 group cursor-pointer p-2 rounded-2xl hover:bg-[#2B2622]/40 transition-colors"
-          >
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#2B2622] group-hover:bg-[#38312B] group-hover:scale-105 border border-[#6B7C4F]/30 group-hover:border-[#D88A3D] flex items-center justify-center text-2xl sm:text-3xl shadow-md transition-all active:scale-95">
-              🎭
-            </div>
-            <span className="text-xs sm:text-sm font-black font-display text-[#F2E8D5] group-hover:text-[#D88A3D] transition-colors leading-tight">
-              Scenari
-            </span>
-          </button>
-
-          {/* Tile 6: Traduttore */}
-          <button
-            type="button"
-            onClick={() => onNavigate('translator')}
-            className="flex flex-col items-center justify-start text-center gap-2 group cursor-pointer p-2 rounded-2xl hover:bg-[#2B2622]/40 transition-colors"
-          >
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#2B2622] group-hover:bg-[#38312B] group-hover:scale-105 border border-[#6B7C4F]/30 group-hover:border-[#859966] flex items-center justify-center text-2xl sm:text-3xl shadow-md transition-all active:scale-95">
-              📖
-            </div>
-            <span className="text-xs sm:text-sm font-black font-display text-[#F2E8D5] group-hover:text-[#859966] transition-colors leading-tight">
-              Traduttore
-            </span>
-          </button>
-        </div>
-      </section>
-
-      {/* 5. La mia lista di parole: Riga semplice, nessuna card pesante */}
-      <section className="pt-2">
-        <div
-          onClick={() => {
-            playSound('acorn');
-            setShowTanaManagerModal(true);
-          }}
-          className="flex items-center justify-between py-3.5 px-4 rounded-2xl bg-[#2B2622]/40 hover:bg-[#2B2622]/80 border border-[#6B7C4F]/20 hover:border-[#6B7C4F]/40 text-[#F2E8D5] cursor-pointer transition-all group"
-        >
-          <div className="flex items-center gap-3">
-            <span className="text-xl">📚</span>
-            <span className="text-xs sm:text-sm font-black font-display text-[#F2E8D5] group-hover:text-[#E8802F] transition-colors">
-              La mia lista di parole ({totalCount} vocaboli in tana)
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 text-xs font-black text-[#859966] group-hover:text-[#E8802F] transition-colors font-display">
-            <span>Vedi tutte</span>
-            <span className="group-hover:translate-x-0.5 transition-transform">→</span>
-          </div>
-        </div>
-      </section>
+        {/* Everything else */}
+        <section aria-labelledby="train-title">
+          <h2 id="train-title" className="text-lg font-bold mb-2">
+            Allenati
+          </h2>
+          <ul className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card">
+            {ACTIVITIES.map(({ tab, title, note, icon: Icon }) => (
+              <li key={tab}>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(tab)}
+                  className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left cursor-pointer active:bg-ground transition-colors"
+                >
+                  <span className="shrink-0 w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                    <Icon className="w-5 h-5" />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-bold leading-tight">{title}</span>
+                    <span className="block text-sm text-muted leading-snug mt-0.5">{note}</span>
+                  </span>
+                  <ChevronRight className="w-5 h-5 text-muted shrink-0" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
 
       {/* Add Language Modal */}
       {showAddModal && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
-          <div className="bg-[#2B2622] rounded-3xl p-6 sm:p-7 max-w-md w-full border-2 border-[#6B7C4F]/40 shadow-2xl space-y-5 relative text-[#F2E8D5]">
+          <div className="bg-surface rounded-3xl p-6 sm:p-7 max-w-md w-full border-2 border-line/40 shadow-2xl space-y-5 relative text-ink">
             <button
               type="button"
               onClick={() => setShowAddModal(false)}
-              className="absolute top-4 right-4 text-[#F2E8D5]/50 hover:text-[#F2E8D5] font-bold text-xl cursor-pointer"
+              className="absolute top-4 right-4 text-ink/50 hover:text-ink font-bold text-xl cursor-pointer"
             >
               ✕
             </button>
 
             <div className="space-y-1">
               <span className="badge-leaf">Nuova Lingua</span>
-              <h2 className="text-2xl font-extrabold font-display text-[#F2E8D5]">
+              <h2 className="text-2xl font-extrabold font-display text-ink">
                 Scegli la lingua da esplorare
               </h2>
-              <p className="text-xs text-[#F2E8D5]/70 font-medium">
+              <p className="text-xs text-ink/70 font-medium">
                 Ogni lingua ha i suoi vocaboli, la sua serie notturna e le sue impostazioni separate.
               </p>
             </div>
@@ -582,14 +430,14 @@ export const Home: React.FC<HomeProps> = ({
                     }
                     setShowAddModal(false);
                   }}
-                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[#1A1512] border border-[#6B7C4F]/30 hover:border-[#E8802F] hover:bg-[#342D28] transition-all text-left cursor-pointer shadow-xs"
+                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-ground border border-line/30 hover:border-primary hover:bg-surface transition-all text-left cursor-pointer shadow-xs"
                 >
                   <span className="text-3xl">{lang.flag}</span>
                   <div className="flex-1">
-                    <p className="font-extrabold font-display text-sm sm:text-base text-[#F2E8D5]">{lang.name}</p>
-                    <p className="text-[11px] text-[#F2E8D5]/50 font-medium">Inizia da zero o importa liste</p>
+                    <p className="font-extrabold font-display text-sm sm:text-base text-ink">{lang.name}</p>
+                    <p className="text-[11px] text-ink/50 font-medium">Inizia da zero o importa liste</p>
                   </div>
-                  <span className="text-[#E8802F] font-bold text-sm">Inizia →</span>
+                  <span className="text-primary font-bold text-sm">Inizia →</span>
                 </button>
               ))}
             </div>
@@ -600,25 +448,25 @@ export const Home: React.FC<HomeProps> = ({
       {/* Manual Level Selector Modal */}
       {showLevelModal && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
-          <div className="bg-[#2B2622] rounded-3xl p-6 sm:p-7 max-w-md w-full border-2 border-[#6B7C4F]/40 shadow-2xl space-y-5 relative text-[#F2E8D5]">
+          <div className="bg-surface rounded-3xl p-6 sm:p-7 max-w-md w-full border-2 border-line/40 shadow-2xl space-y-5 relative text-ink">
             <button
               type="button"
               onClick={() => setShowLevelModal(false)}
-              className="absolute top-4 right-4 text-[#F2E8D5]/50 hover:text-[#F2E8D5] font-bold text-xl cursor-pointer"
+              className="absolute top-4 right-4 text-ink/50 hover:text-ink font-bold text-xl cursor-pointer"
             >
               ✕
             </button>
 
             <div className="space-y-1">
               <span className="badge-leaf">Livello di Studio</span>
-              <h2 className="text-2xl font-extrabold font-display text-[#F2E8D5]">
+              <h2 className="text-2xl font-extrabold font-display text-ink">
                 Imposta il tuo livello attivo 🎯
               </h2>
-              <p className="text-xs sm:text-sm text-[#F2E8D5]/75 font-medium">
+              <p className="text-xs sm:text-sm text-ink/75 font-medium">
                 Scegli su cosa basare i contenuti di grammatica e comprensione. Puoi cambiarlo liberamente in qualsiasi momento.
               </p>
               {user.currentLevel && (
-                <p className="text-xs font-bold text-[#E8802F] font-display pt-1">
+                <p className="text-xs font-bold text-primary font-display pt-1">
                   Ultimo test misurato: {user.currentLevel}
                 </p>
               )}
@@ -641,39 +489,39 @@ export const Home: React.FC<HomeProps> = ({
                     }}
                     className={`w-full p-3.5 rounded-2xl border-2 flex items-center justify-between transition-all cursor-pointer text-left ${
                       isSelected
-                        ? 'bg-[#6B7C4F]/20 border-[#6B7C4F] shadow-sm'
-                        : 'bg-[#1A1512] border-[#6B7C4F]/20 hover:border-[#6B7C4F]/50 hover:bg-[#201A16]'
+                        ? 'bg-moss/20 border-line shadow-sm'
+                        : 'bg-ground border-line/20 hover:border-line/50 hover:bg-ground'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <div
                         className={`w-11 h-11 rounded-xl flex items-center justify-center font-black text-sm font-display shrink-0 ${
                           isSelected
-                            ? 'bg-[#6B7C4F] text-white'
-                            : 'bg-[#C99A3D]/20 text-[#C99A3D]'
+                            ? 'bg-moss text-white'
+                            : 'bg-reward/20 text-reward-ink'
                         }`}
                       >
                         {item.level}
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-extrabold text-sm sm:text-base text-[#F2E8D5] font-display">
+                          <span className="font-extrabold text-sm sm:text-base text-ink font-display">
                             {item.title}
                           </span>
                           {isMeasured && (
-                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-[#E8802F]/20 text-[#E8802F]">
+                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-primary/20 text-primary">
                               Test
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-[#F2E8D5]/70 font-medium line-clamp-1">
+                        <p className="text-xs text-ink/70 font-medium line-clamp-1">
                           {item.desc}
                         </p>
                       </div>
                     </div>
 
                     {isSelected && (
-                      <span className="text-xs font-bold text-[#859966] font-display px-2.5 py-1 rounded-full bg-[#6B7C4F]/25 border border-[#6B7C4F]/40">
+                      <span className="text-xs font-bold text-moss-ink font-display px-2.5 py-1 rounded-full bg-moss/25 border border-line/40">
                         Attivo ✓
                       </span>
                     )}
@@ -682,7 +530,7 @@ export const Home: React.FC<HomeProps> = ({
               })}
             </div>
 
-            <div className="pt-2 border-t border-[#6B7C4F]/20 flex flex-col gap-2">
+            <div className="pt-2 border-t border-line/20 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => {
