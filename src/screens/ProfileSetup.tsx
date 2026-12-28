@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { ArrowLeft, Check } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
+import { TailProgress } from '../ui/TailRings';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { INTEREST_OPTIONS, INTEREST_ICONS } from '../data/interests';
 import { createUserAccountAndProfile, checkUserHasLegacyData } from '../services/firebase';
@@ -109,345 +111,176 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
       onComplete();
     } catch (err: any) {
       console.error('Error saving profile:', err);
-      setErrorMessage('Impossibile salvare il profilo in questo momento. Riprova più tardi.');
+      setErrorMessage('Non sono riuscito a salvare il profilo. Controlla la connessione e riprova.');
       setIsSubmitting(false);
     }
   };
 
-  // Step Mascot & Speech details
-  const stepConfigs: { pose: RaccoonPose; speech: string; title: string; subtitle: string }[] = [
-    {
-      pose: 'happy',
-      speech: 'Piacere di conoscerti! Come posso chiamarti in tana?',
-      title: 'Come ti chiami?',
-      subtitle: 'Il tuo nome reale serve per personalizzare i tuoi attestati e le comunicazioni.',
-    },
-    {
-      pose: 'greeting',
-      speech: 'Scegli un soprannome o username unico per farti riconoscere!',
-      title: 'Scegli il tuo nome utente',
-      subtitle: 'Sarà il tuo identificativo pubblico tra gli esploratori della tana.',
-    },
-    {
-      pose: 'thinking',
-      speech: 'Serve per adattare la grammatica e gli accordi nei testi!',
-      title: 'Come preferisci identificarti?',
-      subtitle: 'Questo ci aiuta ad accordare correttamente aggettivi e forme verbali.',
-    },
-    {
-      pose: 'reading',
-      speech: 'Cosa ti appassiona? Ti proporrò letture ed esempi a tema!',
-      title: 'I tuoi interessi',
-      subtitle: 'Seleziona uno o più temi per ricevere suggerimenti su misura.',
-    },
-    {
-      pose: 'greeting',
-      speech: 'Qual è la lingua con cui pensi ogni giorno?',
-      title: 'Che lingua parli?',
-      subtitle: 'Sarà la tua lingua di riferimento per spiegazioni e traduzioni.',
-    },
-    {
-      pose: 'happy',
-      speech: 'Tutto pronto! Quale lingua vuoi iniziare a esplorare per prima?',
-      title: 'Cosa vuoi imparare?',
-      subtitle: 'Potrai sempre aggiungere altre lingue in seguito dal menu della tana.',
-    },
+  const steps: { pose: RaccoonPose; title: string; hint: string }[] = [
+    { pose: 'happy', title: 'Come ti chiami?', hint: 'Così so come chiamarti.' },
+    { pose: 'greeting', title: 'Scegli un nome utente', hint: 'Tutto attaccato, senza spazi.' },
+    { pose: 'thinking', title: 'Come ti devo chiamare nelle frasi?', hint: 'Serve per accordare aggettivi e participi quando parlo di te.' },
+    { pose: 'reading', title: 'Cosa ti interessa?', hint: 'Scelgo letture e parole su questi argomenti. Puoi anche saltare.' },
+    { pose: 'happy', title: 'Qual è la tua lingua?', hint: 'La lingua in cui ti spiego le cose.' },
+    { pose: 'digging', title: 'Quale lingua vuoi imparare?', hint: 'Potrai aggiungerne altre dopo, dal Profilo.' },
   ];
-
-  const currentConfig = stepConfigs[currentStep];
+  const step = steps[currentStep];
+  const lastStep = currentStep === totalSteps - 1;
+  const field = 'input-tana w-full h-14 text-lg';
+  const choice = (on: boolean) =>
+    `w-full min-h-[3.5rem] px-4 py-3 rounded-2xl border-[1.5px] flex items-center gap-3 text-left font-bold cursor-pointer transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-none ${
+      on ? 'bg-primary border-primary text-on-primary shadow-[0_3px_0_var(--primary-deep)]' : 'bg-surface border-edge shadow-[0_3px_0_var(--edge)]'
+    }`;
 
   return (
-    <div className="min-h-screen bg-ground text-ink flex flex-col justify-between p-4 sm:p-6 select-none max-w-xl mx-auto relative overflow-hidden">
-      <AmbientForestBackground />
-
-      {/* Top Header: Step Counter & Progress Bar */}
-      <header className="pt-2 space-y-3 relative z-10">
-        <div className="flex items-center justify-between">
-          {currentStep > 0 ? (
-            <button
-              type="button"
-              onClick={handlePrevStep}
-              className="text-xs sm:text-sm font-bold text-moss-ink hover:text-primary font-display flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              ← Indietro
-            </button>
-          ) : (
-            <span className="text-xs font-bold text-moss-ink font-display">
-              Benvenuto in Raccoonary 🦝
-            </span>
-          )}
-
-          <span className="text-xs font-extrabold text-ink/70 font-display">
-            Passo {currentStep + 1} di {totalSteps}
-          </span>
+    <div className="min-h-dvh bg-ground text-ink">
+      <form
+        className="max-w-md mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),1.25rem)]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleNextStep();
+        }}
+      >
+        <div className="flex items-center gap-3 h-12">
+          <button
+            type="button"
+            onClick={handlePrevStep}
+            disabled={currentStep === 0 || isSubmitting}
+            className="shrink-0 w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted hover:text-ink cursor-pointer disabled:opacity-0"
+            aria-label="Indietro"
+          >
+            <ArrowLeft className="w-6 h-6" />
+          </button>
+          <TailProgress value={currentStep / totalSteps} className="flex-1" label={`Passo ${currentStep + 1} di ${totalSteps}`} />
         </div>
 
-        {/* Thick Progress Track */}
-        <div className="progress-track h-3 bg-surface border border-line/30">
-          <div
-            className="progress-fill progress-fill-zucca"
-            style={{ width: `${((currentStep + 1) / totalSteps) * 100}%` }}
-          />
-        </div>
-      </header>
-
-      {/* Main Immersive Question Canvas */}
-      <main className="flex-1 flex flex-col items-center justify-center my-6 space-y-6 animate-fade-in text-center w-full relative z-10">
-        {/* Mascot Center Stage */}
-        <div className="relative">
-          <Mascot
-            pose={currentConfig.pose}
-            size={135}
-            speechBubble={currentConfig.speech}
-          />
-        </div>
-
-        {/* Question Titles */}
-        <div className="space-y-1.5 px-2">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-ink font-display">
-            {currentConfig.title}
-          </h1>
-          <p className="text-xs sm:text-sm text-ink/75 font-medium max-w-md mx-auto leading-relaxed">
-            {currentConfig.subtitle}
-          </p>
-        </div>
-
-        {errorMessage && (
-          <div className="w-full p-3.5 rounded-2xl bg-bad-soft/40 border border-bad/60 text-xs text-bad-ink font-medium text-left">
-            ⚠️ {errorMessage}
+        <div key={currentStep} className="flex-1 flex flex-col pt-4 animate-screen">
+          <div className="flex items-end gap-3">
+            <Mascot pose={step.pose} size={84} disableEntrance className="shrink-0" />
+            <p className="flex-1 rounded-[20px] rounded-bl-md bg-surface border border-edge px-4 py-3 leading-snug">{step.hint}</p>
           </div>
-        )}
+          <h1 className="text-[1.75rem] leading-tight font-bold mt-5 text-balance">{step.title}</h1>
 
-        {/* Step-specific Input Content */}
-        <div className="w-full">
-          {/* STEP 0: First Name & Last Name */}
-          {currentStep === 0 && (
-            <div className="bento-card p-6 sm:p-7 space-y-4 text-left border-2 border-line/30 bg-surface text-ink">
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-ink font-display uppercase tracking-wider">
-                  Nome *
+          <div className="mt-5 space-y-3">
+            {currentStep === 0 && (
+              <>
+                <label className="block">
+                  <span className="block text-sm font-bold mb-1.5">Nome</span>
+                  <input type="text" value={firstName} onChange={(e) => setFirstName(e.target.value)} className={field} autoComplete="given-name" autoFocus />
                 </label>
+                <label className="block">
+                  <span className="block text-sm font-bold mb-1.5">Cognome</span>
+                  <input type="text" value={lastName} onChange={(e) => setLastName(e.target.value)} className={field} autoComplete="family-name" />
+                </label>
+              </>
+            )}
+
+            {currentStep === 1 && (
+              <label className="block">
+                <span className="block text-sm font-bold mb-1.5">Nome utente</span>
                 <input
                   type="text"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="Es. Leonardo"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                  className={field}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   autoFocus
-                  onKeyDown={(e) => e.key === 'Enter' && isStepValid() && handleNextStep()}
-                  className="w-full p-4 rounded-2xl bg-ground border-2 border-line/30 focus:border-primary focus:outline-none font-bold text-base text-ink transition-all placeholder-ink/30"
                 />
-              </div>
+              </label>
+            )}
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-ink font-display uppercase tracking-wider">
-                  Cognome *
-                </label>
-                <input
-                  type="text"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Es. Rossi"
-                  onKeyDown={(e) => e.key === 'Enter' && isStepValid() && handleNextStep()}
-                  className="w-full p-4 rounded-2xl bg-ground border-2 border-line/30 focus:border-primary focus:outline-none font-bold text-base text-ink transition-all placeholder-ink/30"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* STEP 1: Username */}
-          {currentStep === 1 && (
-            <div className="bento-card p-6 sm:p-7 space-y-4 text-left border-2 border-line/30 bg-surface text-ink">
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-ink font-display uppercase tracking-wider">
-                  Nome utente (@username) *
-                </label>
-                <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base font-bold text-primary">
-                    @
+            {currentStep === 2 &&
+              ([
+                { id: 'M', label: 'Al maschile', example: 'Sei stato bravo' },
+                { id: 'F', label: 'Al femminile', example: 'Sei stata brava' },
+                { id: 'undisclosed', label: 'In modo neutro', example: 'Ottimo lavoro' },
+              ] as const).map((g) => (
+                <button key={g.id} type="button" aria-pressed={gender === g.id} onClick={() => setGender(g.id)} className={choice(gender === g.id)}>
+                  <span className="flex-1">
+                    <span className="block leading-tight">{g.label}</span>
+                    <span className="block text-sm font-normal opacity-75 mt-0.5">«{g.example}»</span>
                   </span>
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
-                    placeholder="leoraccoon"
-                    autoFocus
-                    onKeyDown={(e) => e.key === 'Enter' && isStepValid() && handleNextStep()}
-                    className="w-full p-4 pl-9 rounded-2xl bg-ground border-2 border-line/30 focus:border-primary focus:outline-none font-bold text-base text-ink transition-all placeholder-ink/30"
-                  />
-                </div>
-                <p className="text-[11px] text-ink/60 font-medium">
-                  Lettere minuscole, numeri e trattini.
-                </p>
-              </div>
-            </div>
-          )}
+                  {gender === g.id && <Check className="w-5 h-5" />}
+                </button>
+              ))}
 
-          {/* STEP 2: Gender */}
-          {currentStep === 2 && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[
-                { id: 'M' as Gender, label: 'Uomo (Maschile)', icon: '🧔‍♂️', sub: 'Accordi maschili' },
-                { id: 'F' as Gender, label: 'Donna (Femminile)', icon: '👩', sub: 'Accordi femminili' },
-                { id: 'undisclosed' as Gender, label: 'Preferisco non dirlo', icon: '✨', sub: 'Accordi standard' },
-              ].map((item) => {
-                const isSelected = gender === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setGender(item.id)}
-                    className={`bento-card p-5 text-center flex flex-col items-center justify-center gap-2 border-2 transition-all cursor-pointer ${
-                      isSelected
-                        ? 'border-primary bg-surface ring-4 ring-primary/25 shadow-md scale-102'
-                        : 'border-line/30 hover:border-line/70 bg-surface text-ink'
-                    }`}
-                  >
-                    <span className="text-3xl">{item.icon}</span>
-                    <span className="font-extrabold font-display text-sm text-ink">
-                      {item.label}
-                    </span>
-                    <span className="text-[11px] text-ink/65 font-medium">
-                      {item.sub}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* STEP 3: Interests */}
-          {currentStep === 3 && (
-            <div className="bento-card p-5 sm:p-6 space-y-3 text-left border-2 border-line/30 bg-surface max-h-72 overflow-y-auto">
-              <div className="flex flex-wrap gap-2.5">
+            {currentStep === 3 && (
+              <div className="flex flex-wrap gap-2">
                 {INTEREST_OPTIONS.map((interest) => {
-                  const isSelected = interessi.includes(interest);
+                  const on = interessi.includes(interest);
                   return (
                     <button
                       key={interest}
                       type="button"
+                      aria-pressed={on}
                       onClick={() => toggleInterest(interest)}
-                      className={`py-2.5 px-4 rounded-2xl border-2 font-display text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
-                        isSelected
-                          ? 'border-primary bg-primary text-on-primary shadow-sm scale-102 font-black'
-                          : 'border-line/30 bg-ground hover:border-line text-ink'
-                      }`}
+                      className={`h-12 px-4 rounded-full border-[1.5px] font-bold cursor-pointer ${on ? 'bg-primary border-primary text-on-primary' : 'bg-surface border-edge text-ink'}`}
                     >
-                      <span className="text-base">{INTEREST_ICONS[interest] || '✨'}</span>
-                      <span>{interest}</span>
-                      {isSelected && <span className="font-black text-xs ml-0.5">✓</span>}
+                      {interest}
                     </button>
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* STEP 4: Native Language */}
-          {currentStep === 4 && (
-            <div className="bento-card p-5 sm:p-6 space-y-3 text-left border-2 border-line/30 bg-surface">
-              <input
-                type="text"
-                value={nativeSearch}
-                onChange={(e) => setNativeSearch(e.target.value)}
-                placeholder="🔍 Cerca lingua madre..."
-                className="w-full p-3.5 rounded-2xl bg-ground border-2 border-line/30 focus:border-primary focus:outline-none text-xs sm:text-sm font-bold text-ink placeholder-ink/35"
-              />
-
-              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-                {filteredNativeLanguages.map((lang) => {
-                  const isSelected = nativeLanguage === lang.code;
-                  return (
-                    <button
-                      key={lang.code}
-                      type="button"
-                      onClick={() => setNativeLanguage(lang.code)}
-                      className={`w-full p-3 rounded-2xl text-left text-xs sm:text-sm font-bold font-display flex items-center justify-between border-2 transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-primary bg-primary text-on-primary shadow-sm'
-                          : 'border-transparent bg-ground hover:bg-surface text-ink'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <span className="text-xl">{lang.flag}</span>
-                        <span>{lang.name}</span>
+            {currentStep === 4 && (
+              <>
+                <input type="search" value={nativeSearch} onChange={(e) => setNativeSearch(e.target.value)} placeholder="Cerca una lingua" aria-label="Cerca una lingua" className="input-tana w-full h-12 text-base" />
+                <div className="space-y-2.5 max-h-[46dvh] overflow-y-auto pb-1 pr-0.5">
+                  {filteredNativeLanguages.map((lang) => (
+                    <button key={lang.code} type="button" aria-pressed={nativeLanguage === lang.code} onClick={() => setNativeLanguage(lang.code)} className={choice(nativeLanguage === lang.code)}>
+                      <span className="text-2xl" aria-hidden="true">
+                        {lang.flag}
                       </span>
-                      <span className="text-[10px] uppercase font-mono opacity-70">{lang.code}</span>
+                      <span className="flex-1">{lang.name}</span>
+                      {nativeLanguage === lang.code && <Check className="w-5 h-5" />}
                     </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* STEP 5: Target Language */}
-          {currentStep === 5 && (
-            <div className="space-y-3 text-left">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {TARGET_LANGUAGES.map((lang) => {
-                  const isSelected = targetLanguage === lang.code;
-                  const isDisabled = hasLegacyData && lang.code !== 'en';
-
-                  return (
-                    <button
-                      key={lang.code}
-                      type="button"
-                      disabled={isDisabled}
-                      onClick={() => setTargetLanguage(lang.code)}
-                      className={`bento-card p-4 sm:p-5 border-2 flex items-center gap-3.5 transition-all text-left ${
-                        isDisabled
-                          ? 'opacity-40 border-edge/30 bg-ground cursor-not-allowed'
-                          : isSelected
-                          ? 'border-primary bg-surface ring-4 ring-primary/25 shadow-md scale-102 cursor-pointer'
-                          : 'border-line/30 bg-surface hover:border-line text-ink cursor-pointer'
-                      }`}
-                    >
-                      <span className="text-3xl">{lang.flag}</span>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-bold font-display text-sm sm:text-base text-ink truncate">
-                          {lang.name}
-                        </p>
-                        <p className="text-[11px] text-ink/60 font-medium">
-                          {lang.code.toUpperCase()} • Tana e sentiero dedicati
-                        </p>
-                      </div>
-                      {isSelected && <span className="text-primary font-black text-lg">✓</span>}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {hasLegacyData && (
-                <div className="p-3.5 rounded-2xl bg-reward/20 border border-reward/40 text-xs text-ink font-bold flex items-center gap-2">
-                  <span>🦝</span>
-                  <span>I tuoi progressi salvati per la lingua selezionata verranno recuperati automaticamente.</span>
+                  ))}
+                  {filteredNativeLanguages.length === 0 && <p className="text-muted">Nessuna lingua con questo nome.</p>}
                 </div>
-              )}
-            </div>
-          )}
-        </div>
-      </main>
+              </>
+            )}
 
-      {/* Footer Navigation Button */}
-      <footer className="pb-4 pt-2 relative z-10">
-        <button
-          type="button"
-          onClick={handleNextStep}
-          disabled={!isStepValid() || isSubmitting}
-          className="btn-zucca w-full py-4 text-base sm:text-lg cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg"
-        >
-          {isSubmitting ? (
-            <div className="flex items-center gap-2">
-              <div className="w-5 h-5 border-2 border-edge border-t-transparent rounded-full animate-spin" />
-              <span>Creazione tana in corso...</span>
-            </div>
-          ) : currentStep === totalSteps - 1 ? (
-            <span>Entra in tana 🦝</span>
-          ) : (
-            <span>Continua →</span>
-          )}
+            {currentStep === 5 && (
+              <>
+                <div className="space-y-2.5 max-h-[52dvh] overflow-y-auto pb-1 pr-0.5">
+                  {TARGET_LANGUAGES.map((lang) => {
+                    const locked = hasLegacyData && lang.code !== 'en';
+                    return (
+                      <button
+                        key={lang.code}
+                        type="button"
+                        disabled={locked}
+                        aria-pressed={targetLanguage === lang.code}
+                        onClick={() => setTargetLanguage(lang.code)}
+                        className={`${choice(targetLanguage === lang.code)} disabled:opacity-40`}
+                      >
+                        <span className="text-2xl" aria-hidden="true">
+                          {lang.flag}
+                        </span>
+                        <span className="flex-1">{lang.name}</span>
+                        {targetLanguage === lang.code && <Check className="w-5 h-5" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                {hasLegacyData && <p className="rounded-2xl bg-reward-soft p-3.5 text-sm leading-snug">Hai già parole e progressi in inglese: riparti da lì. Le altre lingue le aggiungi dopo, dal Profilo.</p>}
+              </>
+            )}
+          </div>
+        </div>
+
+        {errorMessage && (
+          <p role="alert" className="rounded-2xl bg-bad-soft text-bad-ink p-3.5 text-sm font-medium leading-snug mb-3">
+            {errorMessage}
+          </p>
+        )}
+        <button type="submit" disabled={!isStepValid() || isSubmitting} className="btn-zucca w-full text-base mt-4">
+          {isSubmitting ? 'Preparo la tua tana…' : lastStep ? 'Crea il mio profilo' : 'Continua'}
         </button>
-      </footer>
+      </form>
     </div>
   );
 };
-export default ProfileSetup;

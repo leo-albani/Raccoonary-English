@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ArrowLeft, Check, Upload } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
 import { VocabItem, ParsedImportRow } from '../types';
 import { parseCsvContent, parseExcelFile } from '../services/parsers';
@@ -10,6 +11,26 @@ interface ImportProps {
   onNavigateToHome: () => void;
 }
 
+/**
+ * A list typed or pasted by hand: one entry per line, "word = meaning" with whatever separator came naturally.
+ * Returns nothing when the text does not look like such a list (a real CSV with headers, free prose).
+ */
+function parseSimpleList(text: string): ParsedImportRow[] {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length || /^(term|word|parola|search ?text|translation|traduzione)\b/i.test(lines[0])) return [];
+  const rows: ParsedImportRow[] = [];
+  lines.forEach((line) => {
+    const m = line.match(/^(.+?)\s*(?:\t|=|;|:|\s[-–—]\s|,)\s*(.+)$/);
+    if (!m) return;
+    const term = m[1].replace(/^["“]|["”]$/g, '').trim();
+    const translation = m[2].replace(/^["“]|["”]$/g, '').trim();
+    if (!term || !translation || term.split(/\s+/).length > 6) return;
+    rows.push({ term, translation, sourceLang: 'en', targetLang: 'it', synonyms: [], exampleSource: '', exampleTranslation: '', selected: true });
+  });
+  // Mostly unparsable lines mean this is not a list: let the other readers have it.
+  return rows.length >= Math.max(1, Math.ceil(lines.length * 0.6)) ? rows : [];
+}
+
 export const Import: React.FC<ImportProps> = ({
   existingVocabItems,
   onBulkImport,
@@ -18,8 +39,9 @@ export const Import: React.FC<ImportProps> = ({
   const [isParsing, setIsParsing] = useState(false);
   const [parsedRows, setParsedRows] = useState<ParsedImportRow[]>([]);
   const [rawText, setRawText] = useState('');
-  const [importSource, setImportSource] = useState<'file' | 'text'>('file');
+  const [importSource, setImportSource] = useState<'file' | 'text'>('text');
   const [successCount, setSuccessCount] = useState<number | null>(null);
+  const [readError, setReadError] = useState('');
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -27,6 +49,7 @@ export const Import: React.FC<ImportProps> = ({
 
     setIsParsing(true);
     setSuccessCount(null);
+    setReadError('');
 
     try {
       const fileName = file.name.toLowerCase();
@@ -56,7 +79,7 @@ export const Import: React.FC<ImportProps> = ({
       }
     } catch (err) {
       console.error(err);
-      alert('Non sono riuscito a leggere questo file. Assicurati che sia un CSV, Excel o file di testo.');
+      setReadError('Non sono riuscito a leggere questo file. Prova con un CSV, un Excel o un file di testo.');
     } finally {
       setIsParsing(false);
     }
@@ -66,10 +89,12 @@ export const Import: React.FC<ImportProps> = ({
     if (!rawText.trim() || isParsing) return;
     setIsParsing(true);
     setSuccessCount(null);
+    setReadError('');
 
     try {
-      // First try standard CSV parse
-      let rows = parseCsvContent(rawText);
+      // A hand-written list first, then a real CSV, then the AI reader for free text.
+      let rows = parseSimpleList(rawText);
+      if (rows.length === 0) rows = parseCsvContent(rawText);
       if (rows.length === 0) {
         // Fallback to Gemini AI text parser
         const items = await parseUnstructuredImport(rawText);
@@ -85,8 +110,10 @@ export const Import: React.FC<ImportProps> = ({
         }));
       }
       setParsedRows(rows);
+      if (!rows.length) setReadError('Non ho trovato parole in questo testo. Prova a scriverne una per riga con il significato accanto.');
     } catch (e) {
       console.error(e);
+      setReadError('Non sono riuscito a leggere il testo. Controlla la connessione e riprova.');
     } finally {
       setIsParsing(false);
     }
@@ -149,185 +176,148 @@ export const Import: React.FC<ImportProps> = ({
     setParsedRows([]);
   };
 
-  return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6 pb-28">
-      {/* Top Header Bento Card */}
-      <div className="bento-card text-center space-y-3 max-w-2xl mx-auto">
-        <div className="flex justify-center">
-          <Mascot pose="digging" size={100} />
+  const selectedCount = parsedRows.filter((r) => r.selected && r.term.trim() && r.translation.trim()).length;
+  const known = new Set(existingVocabItems.map((item) => `${item.term.trim().toLowerCase()}_${item.sourceLang}`));
+
+  if (successCount !== null) {
+    return (
+      <div className="max-w-xl mx-auto pb-28 animate-screen">
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+          <Mascot pose="happy" size={150} variant="blend" mood="cheer" className="mx-auto" />
+          <h1 className="text-[2rem] leading-tight font-bold mt-1">
+            {successCount} {successCount === 1 ? 'parola' : 'parole'} nella tana
+          </h1>
+          <p className="opacity-75 mt-1">Le trovi nel Ripasso, pronte per la prima volta.</p>
+        </header>
+        <div className="px-5 mt-6 space-y-2.5">
+          <button type="button" onClick={onNavigateToHome} className="btn-zucca w-full text-base">
+            Torna a Oggi
+          </button>
+          <button type="button" onClick={() => setSuccessCount(null)} className="btn-secondary w-full text-base">
+            Aggiungine altre
+          </button>
         </div>
-        <span className="badge-muschio inline-flex">Strumento di Importazione</span>
-        <h1 className="text-2xl sm:text-3xl font-bold font-display text-ink">
-          Importa i tuoi vocaboli 📥
-        </h1>
-        <p className="text-xs sm:text-sm text-ink/80 leading-relaxed font-medium">
-          Puoi importare i file esportati da Reverso Context (CSV), tabelle Excel (.xlsx) o incollare direttamente un testo.
-        </p>
       </div>
+    );
+  }
 
-      {/* Mode Selector */}
-      <div className="bg-ground p-1.5 rounded-2xl border border-line/30 flex shadow-xs max-w-md mx-auto">
-        <button
-          onClick={() => setImportSource('file')}
-          className={`flex-1 py-2.5 rounded-xl font-bold font-display text-xs transition-all cursor-pointer ${
-            importSource === 'file' ? 'bg-primary text-on-primary shadow-xs' : 'text-ink/70 hover:text-ink'
-          }`}
-        >
-          📄 File CSV / Excel
+  if (parsedRows.length > 0) {
+    return (
+      <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-44">
+        <button type="button" onClick={() => setParsedRows([])} className="h-10 -ml-2 px-2 rounded-full flex items-center gap-1.5 text-sm font-bold text-muted cursor-pointer">
+          <ArrowLeft className="w-5 h-5" />
+          Indietro
         </button>
-        <button
-          onClick={() => setImportSource('text')}
-          className={`flex-1 py-2.5 rounded-xl font-bold font-display text-xs transition-all cursor-pointer ${
-            importSource === 'text' ? 'bg-primary text-on-primary shadow-xs' : 'text-ink/70 hover:text-ink'
-          }`}
-        >
-          ✍️ Incolla Testo
-        </button>
-      </div>
-
-      {/* Input Section */}
-      <div className="max-w-2xl mx-auto">
-        {importSource === 'file' ? (
-          <div className="bento-card border-2 border-dashed border-line/40 text-center space-y-4 hover:border-primary transition-all">
-            <div className="text-5xl">📂</div>
-            <div className="space-y-1">
-              <p className="text-base font-bold text-ink font-display">
-                Trascina qui il tuo file o selezionalo
-              </p>
-              <p className="text-xs text-moss-ink font-medium">
-                Supporta .csv (Reverso Context), .xlsx, .txt
-              </p>
-            </div>
-
-            <label className="btn-zucca text-sm px-8 py-3.5 inline-flex cursor-pointer">
-              <span>Sfoglia file</span>
-              <input
-                type="file"
-                accept=".csv,.xlsx,.xls,.txt"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-            </label>
-          </div>
-        ) : (
-          <div className="bento-card space-y-4">
-            <textarea
-              value={rawText}
-              onChange={(e) => setRawText(e.target.value)}
-              rows={6}
-              placeholder={`Esempio:\napple, mela\nbook, libro\nbeautiful, bello`}
-              className="w-full p-4 rounded-2xl bg-ground border border-line/35 focus:border-primary focus:outline-none text-sm text-ink placeholder-ink/40 font-medium leading-relaxed"
-            />
-            <button
-              onClick={handleTextParse}
-              disabled={!rawText.trim() || isParsing}
-              className="btn-zucca w-full py-4 text-base disabled:opacity-50"
-            >
-              Estrai Vocaboli ⚡
+        <h1 className="text-2xl font-bold mt-1">Controlla le parole</h1>
+        <p className="text-muted mt-1">Ho letto {parsedRows.length} {parsedRows.length === 1 ? 'voce' : 'voci'}. Correggi quello che non torna e togli il segno a quelle che non vuoi.</p>
+        <div className="flex gap-2 mt-4">
+          <button type="button" onClick={() => toggleSelectAll(true)} className="h-10 px-4 rounded-full border-[1.5px] border-edge bg-surface text-sm font-bold cursor-pointer">
+            Tutte
+          </button>
+          <button type="button" onClick={() => toggleSelectAll(false)} className="h-10 px-4 rounded-full border-[1.5px] border-edge bg-surface text-sm font-bold cursor-pointer">
+            Nessuna
+          </button>
+        </div>
+        <ul className="mt-3 space-y-2.5">
+          {parsedRows.map((row, idx) => {
+            const update = (patch: Partial<ParsedImportRow>) => setParsedRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+            const already = known.has(`${row.term.trim().toLowerCase()}_${row.sourceLang}`);
+            return (
+              <li key={idx} className={`bg-surface rounded-2xl border-[1.5px] p-3 flex items-start gap-3 ${row.selected ? 'border-primary/50' : 'border-edge opacity-60'}`}>
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={row.selected}
+                  aria-label={`Aggiungi ${row.term || 'questa voce'}`}
+                  onClick={() => update({ selected: !row.selected })}
+                  className={`shrink-0 w-8 h-8 mt-1.5 rounded-lg border-2 flex items-center justify-center cursor-pointer ${
+                    row.selected ? 'bg-primary border-primary text-on-primary' : 'border-edge bg-ground'
+                  }`}
+                >
+                  {row.selected && <Check className="w-5 h-5" />}
+                </button>
+                <div className="flex-1 min-w-0 space-y-2">
+                  <input type="text" value={row.term} onChange={(e) => update({ term: e.target.value })} className="input-tana w-full h-11 font-word text-lg font-semibold" aria-label="Parola" />
+                  <input type="text" value={row.translation} onChange={(e) => update({ translation: e.target.value })} className="input-tana w-full h-11 text-base" aria-label="Significato" />
+                  {already && <p className="text-xs font-bold text-muted">Già nella tana: la aggiorno senza azzerare i progressi.</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="fixed bottom-16 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)] pointer-events-none">
+          <div className="max-w-xl mx-auto px-5 pb-3 pt-6 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
+            <button type="button" onClick={handleConfirmImport} disabled={selectedCount === 0} className="btn-zucca w-full text-base">
+              {selectedCount === 0 ? 'Scegli almeno una parola' : `Salva ${selectedCount} ${selectedCount === 1 ? 'parola' : 'parole'} nella tana`}
             </button>
           </div>
-        )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-28">
+      <button type="button" onClick={onNavigateToHome} className="h-10 -ml-2 px-2 rounded-full flex items-center gap-1.5 text-sm font-bold text-muted cursor-pointer">
+        <ArrowLeft className="w-5 h-5" />
+        Oggi
+      </button>
+      <h1 className="text-2xl font-bold mt-1">Aggiungi parole</h1>
+      <p className="text-muted mt-1">Una lista che hai già, gli appunti di un corso, le parole di un libro: finiscono nella tana e nel ripasso.</p>
+
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-ink/6 mt-5" role="tablist">
+        {([
+          { id: 'text', label: 'Scrivi o incolla' },
+          { id: 'file', label: 'Carica un file' },
+        ] as const).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={importSource === t.id}
+            onClick={() => setImportSource(t.id)}
+            className={`h-11 rounded-xl font-bold cursor-pointer ${importSource === t.id ? 'bg-surface shadow-card text-ink' : 'text-muted'}`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {/* Loading Digging Raccoon */}
-      {isParsing && (
-        <div className="bento-card text-center py-8 space-y-3 max-w-2xl mx-auto">
-          <Mascot pose="digging" size={110} speechBubble="Sto scavando per trovare i tuoi vocaboli..." />
-          <p className="text-xs text-moss-ink font-medium">Analisi in corso...</p>
-        </div>
+      {readError && (
+        <p role="alert" className="mt-4 rounded-2xl bg-bad-soft text-bad-ink p-3.5 text-sm font-medium leading-snug">
+          {readError}
+        </p>
       )}
 
-      {/* Success Notification */}
-      {successCount !== null && (
-        <div className="bento-card border-2 border-line text-center space-y-3 animate-fade-in max-w-2xl mx-auto">
-          <div className="text-3xl">🎉</div>
-          <h3 className="font-bold font-display text-ink text-xl">
-            {successCount} parole aggiunte in tana!
-          </h3>
-          <p className="text-xs sm:text-sm text-moss-ink font-medium">
-            Sono pronte nel tuo sistema di memorizzazione Spaced Repetition.
-          </p>
-          <button
-            onClick={onNavigateToHome}
-            className="btn-zucca px-8 py-3 text-sm mt-2"
-          >
-            Torna alla tana 🏠
+      {isParsing ? (
+        <div className="flex flex-col items-center gap-3 text-center py-14" role="status">
+          <Mascot pose="digging" size={110} />
+          <p className="font-bold text-lg">Leggo le parole…</p>
+        </div>
+      ) : importSource === 'text' ? (
+        <div className="mt-4">
+          <textarea
+            value={rawText}
+            onChange={(e) => setRawText(e.target.value)}
+            rows={9}
+            placeholder={'to rely on = fare affidamento su\nthorough, accurato\noppure un testo qualsiasi: le parole le trovo io'}
+            aria-label="Le parole da aggiungere"
+            className="input-tana w-full text-base leading-relaxed py-3.5 resize-y min-h-[14rem]"
+          />
+          <p className="text-sm text-muted mt-2">Una parola per riga con il significato, separati da virgola, punto e virgola, = o tab. Va bene anche un testo libero.</p>
+          <button type="button" onClick={handleTextParse} disabled={!rawText.trim()} className="btn-zucca w-full text-base mt-4">
+            Leggi le parole
           </button>
         </div>
-      )}
-
-      {/* Parsed Preview Table */}
-      {parsedRows.length > 0 && (
-        <div className="space-y-4 animate-fade-in max-w-3xl mx-auto">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-base font-bold font-display text-ink">
-              Trovati {parsedRows.length} vocaboli
-            </h2>
-            <div className="flex gap-3">
-              <button
-                onClick={() => toggleSelectAll(true)}
-                className="text-xs font-bold font-display text-moss-ink hover:underline cursor-pointer"
-              >
-                Seleziona tutti
-              </button>
-              <button
-                onClick={() => toggleSelectAll(false)}
-                className="text-xs font-bold font-display text-ink/60 hover:underline cursor-pointer"
-              >
-                Deseleziona
-              </button>
-            </div>
-          </div>
-
-          <div className="bento-card p-2 overflow-hidden max-h-96 overflow-y-auto divide-y divide-line/20">
-            {parsedRows.map((row, idx) => (
-              <div key={idx} className="p-3 flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={row.selected}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setParsedRows((prev) =>
-                      prev.map((r, i) => (i === idx ? { ...r, selected: checked } : r))
-                    );
-                  }}
-                  className="w-4 h-4 accent-primary cursor-pointer"
-                />
-                <div className="flex-1 grid grid-cols-2 gap-2 text-xs">
-                  <input
-                    type="text"
-                    value={row.term}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setParsedRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, term: val } : r))
-                      );
-                    }}
-                    className="p-2.5 rounded-xl bg-ground border border-line/30 font-bold text-ink text-sm focus:outline-none focus:border-primary"
-                  />
-                  <input
-                    type="text"
-                    value={row.translation}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setParsedRows((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, translation: val } : r))
-                      );
-                    }}
-                    className="p-2.5 rounded-xl bg-ground border border-line/30 text-moss-ink text-sm font-medium focus:outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <button
-            onClick={handleConfirmImport}
-            className="btn-zucca w-full py-4 text-lg shadow-md"
-          >
-            Conferma e Salva ({parsedRows.filter((r) => r.selected).length}) in Tana 🌰
-          </button>
-        </div>
+      ) : (
+        <label className="mt-4 flex flex-col items-center justify-center gap-3 text-center min-h-[15rem] rounded-[20px] border-2 border-dashed border-primary/40 bg-surface px-6 py-8 cursor-pointer">
+          <span className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+            <Upload className="w-7 h-7" />
+          </span>
+          <span className="font-bold text-lg">Scegli un file</span>
+          <span className="text-sm text-muted">CSV, Excel (.xlsx, .xls) o testo. Prima colonna la parola, seconda il significato.</span>
+          <input type="file" accept=".csv,.xlsx,.xls,.txt" onChange={handleFileUpload} className="sr-only" />
+        </label>
       )}
     </div>
   );

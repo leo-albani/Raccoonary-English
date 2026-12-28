@@ -52,6 +52,7 @@ import { TranslatorScreen } from './screens/TranslatorScreen';
 import { PathwayScreen } from './screens/PathwayScreen';
 import { prepareAtStart } from './services/ahead';
 import { setWaitWords } from './ui/Waiting';
+import { Tutorial } from './components/Tutorial';
 import type { NavTab } from './components/Navigation';
 import { BottomNav } from './components/BottomNav';
 import { setupDailyReminderTimer } from './services/notifications';
@@ -839,12 +840,15 @@ export function App() {
                 onAdminResetData={handleAdminResetData}
                 onAdminSimulateNewUser={handleAdminSimulateNewUser}
                 onLogout={handleLogout}
+                onRestartTutorial={handleRestartTutorial}
                 t={t}
               />
             )}
           </div>
         )}
       </main>
+
+      {showGuidedTour && showNav && currentTab === 'home' && <Tutorial onDone={handleCompleteTour} />}
 
       {showNav && (
         <BottomNav

@@ -66,104 +66,63 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete, skipSlides =
 
   const activeSlide = slides[currentSlide];
 
-  return (
-    <div className="min-h-screen bg-ground text-ink flex flex-col justify-between p-6 sm:p-8 max-w-xl mx-auto relative select-none overflow-hidden">
-      <AmbientForestBackground />
-
-      {/* Top Header */}
-      {!showStartingChoice ? (
-        <header className="flex justify-between items-center pt-2 relative z-10">
-          <div className="flex gap-2 items-center">
-            {slides.map((_, idx) => (
-              <div
-                key={idx}
-                className={`h-3 rounded-full transition-all duration-300 ${
-                  idx === currentSlide ? 'w-10 bg-primary' : 'w-3 bg-moss/35'
-                }`}
-              />
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={handleSkip}
-            className="text-xs sm:text-sm font-bold text-moss-ink hover:text-primary font-display transition-colors cursor-pointer"
-          >
-            Salta →
-          </button>
+  if (showStartingChoice) {
+    return (
+      <div className="min-h-dvh bg-ground text-ink flex flex-col">
+        <header className="bg-tela text-[#1c2740] rounded-b-[32px] px-6 pb-7 pt-[max(env(safe-area-inset-top),2rem)] text-center">
+          <Mascot pose="happy" size={160} variant="blend" mood="wave" className="mx-auto" />
+          <h1 className="text-[1.9rem] leading-tight font-bold mt-2 text-balance">Da dove partiamo?</h1>
         </header>
-      ) : (
-        <div className="pt-2 text-center relative z-10">
-          <span className="badge-leaf">Pronti a partire</span>
-        </div>
-      )}
-
-      {/* Main Content */}
-      {!showStartingChoice ? (
-        <main className="flex-1 flex flex-col items-center justify-center text-center my-8 space-y-6 animate-fade-in relative z-10">
-          <div className="relative">
-            <Mascot pose={activeSlide.pose} size={175} speechBubble={activeSlide.speech} />
-          </div>
-
-          <div className="space-y-3 px-2">
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-ink leading-tight">
-              {activeSlide.title}
-            </h2>
-
-            <p className="text-sm sm:text-base text-ink/80 leading-relaxed max-w-md mx-auto font-medium">
-              {activeSlide.subtitle}
-            </p>
-          </div>
-        </main>
-      ) : (
-        <main className="flex-1 flex flex-col items-center justify-center text-center my-8 space-y-6 animate-fade-in relative z-10">
-          <div className="relative">
-            <Mascot pose="happy" size={165} speechBubble="Da dove iniziamo la nostra avventura?" />
-          </div>
-
-          <div className="space-y-2 px-2">
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-ink leading-tight">
-              Scegli il tuo punto di partenza
-            </h2>
-            <p className="text-xs sm:text-sm text-ink/80 max-w-md mx-auto font-medium">
-              Scopri subito il tuo livello esatto con un test adattivo oppure entra direttamente in tana.
-            </p>
-          </div>
-
-          <div className="w-full max-w-md space-y-4 px-2 pt-2">
-            <button
-              type="button"
-              onClick={() => handleSelectPath('level_test')}
-              className="btn-zucca w-full py-4 text-base sm:text-lg flex items-center justify-center gap-3 cursor-pointer shadow-lg"
-            >
-              <span className="text-2xl">🎯</span>
-              <span>Scopri il mio livello con un test</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSelectPath('home')}
-              className="btn-secondary w-full py-3.5 text-sm sm:text-base flex items-center justify-center gap-3 cursor-pointer"
-            >
-              <span className="text-xl">🏠</span>
-              <span>Parto da zero / Entra in tana</span>
-            </button>
-          </div>
-        </main>
-      )}
-
-      {/* Footer Navigation */}
-      {!showStartingChoice && (
-        <footer className="pb-4 max-w-md mx-auto w-full relative z-10">
+        <main className="flex-1 w-full max-w-md mx-auto px-6 pt-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] flex flex-col gap-3">
           <button
             type="button"
-            onClick={handleNext}
-            className="btn-zucca w-full py-4 text-base sm:text-lg cursor-pointer shadow-lg"
+            onClick={() => handleSelectPath('level_test')}
+            className="w-full text-left rounded-[20px] border-[1.5px] border-primary bg-primary text-on-primary shadow-[0_4px_0_var(--primary-deep)] px-5 py-4 cursor-pointer active:translate-y-[4px] active:shadow-none transition-[transform,box-shadow]"
           >
-            {currentSlide === slides.length - 1 ? 'Iniziamo 🚀' : 'Continua →'}
+            <span className="block text-lg font-bold leading-tight">Scopri il mio livello</span>
+            <span className="block opacity-85 mt-1 leading-snug">Un test che si adatta a te, da A1 a C2. Dura pochi minuti e mi dice da dove farti partire.</span>
           </button>
-        </footer>
-      )}
+          <button
+            type="button"
+            onClick={() => handleSelectPath('home')}
+            className="w-full text-left rounded-[20px] border-[1.5px] border-edge bg-surface shadow-[0_4px_0_var(--edge)] px-5 py-4 cursor-pointer active:translate-y-[4px] active:shadow-none transition-[transform,box-shadow]"
+          >
+            <span className="block text-lg font-bold leading-tight">Parto dalle basi</span>
+            <span className="block text-muted mt-1 leading-snug">Si comincia da A1. Il test puoi farlo quando vuoi dal Percorso.</span>
+          </button>
+          <button type="button" onClick={() => handleSelectPath('import')} className="h-12 text-sm font-bold text-muted cursor-pointer mt-auto">
+            Ho già una lista di parole da aggiungere
+          </button>
+        </main>
+      </div>
+    );
+  }
+
+  const last = currentSlide === slides.length - 1;
+  return (
+    <div className="min-h-dvh bg-ground text-ink flex flex-col">
+      <header className="bg-tela text-[#1c2740] rounded-b-[32px] px-6 pb-6 pt-[max(env(safe-area-inset-top),1rem)] flex-1 flex flex-col">
+        <div className="flex justify-end">
+          <button type="button" onClick={handleSkip} className="h-10 px-3 text-sm font-bold opacity-70 cursor-pointer">
+            Salta
+          </button>
+        </div>
+        <div key={currentSlide} className="flex-1 flex flex-col items-center justify-center text-center animate-screen">
+          <Mascot pose={activeSlide.pose} size={190} variant="blend" />
+          <h1 className="text-[1.9rem] leading-tight font-bold mt-4 max-w-sm text-balance">{activeSlide.title}</h1>
+          <p className="text-lg opacity-80 mt-3 max-w-sm leading-snug">{activeSlide.subtitle}</p>
+        </div>
+      </header>
+      <footer className="w-full max-w-md mx-auto px-6 pt-5 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
+        <ol className="flex items-center justify-center gap-2 mb-5" aria-label={`Passo ${currentSlide + 1} di ${slides.length}`}>
+          {slides.map((_, i) => (
+            <li key={i} className={`h-2.5 rounded-full transition-all ${i === currentSlide ? 'w-8 bg-primary' : 'w-2.5 bg-ink/20'}`} />
+          ))}
+        </ol>
+        <button type="button" onClick={handleNext} className="btn-zucca w-full text-base">
+          {last ? 'Cominciamo' : 'Avanti'}
+        </button>
+      </footer>
     </div>
   );
 };
-export default Onboarding;

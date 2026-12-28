@@ -5,6 +5,10 @@ import { generateLevelTest } from '../services/gemini';
 import { fetchLevelTests, saveLevelTestResult, resetLessonPath } from '../services/firebase';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { playSound } from '../services/sound';
+import { Check, X } from 'lucide-react';
+import { TailProgress } from '../ui/TailRings';
+import { Confetti } from '../ui/Confetti';
+import { WaitScreen } from '../ui/Waiting';
 
 interface LevelTestProps {
   userProfile: UserProfile;
@@ -265,278 +269,205 @@ export const LevelTest: React.FC<LevelTestProps> = ({
   const currentQ = currentLevelQuestions[currentQuestionInLevel];
   const currentAnswer = currentQ ? (userAnswers[currentQ.id] || '') : '';
 
-  return (
-    <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-8 pb-28 select-none">
-      {/* Top Header */}
-      <header className="flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onBack}
-          className="text-xs sm:text-sm font-extrabold text-moss-ink font-display hover:underline cursor-pointer flex items-center gap-1.5"
-        >
-          ← Chiudi Test
+  const closeButton = (
+    <button type="button" onClick={onBack} className="shrink-0 w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted hover:text-ink cursor-pointer" aria-label="Chiudi il test">
+      <X className="w-6 h-6" />
+    </button>
+  );
+  const frame = (children: React.ReactNode) => (
+    <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
+      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),1.25rem)]">{children}</div>
+    </div>
+  );
+
+  if (isLoading) {
+    return <WaitScreen title="Preparo il test di livello…" detail="Da A1 a C2, a difficoltà crescente" onCancel={onBack} />;
+  }
+
+  if (errorMsg) {
+    return frame(
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
+        <Mascot pose="thinking" size={130} />
+        <p className="font-bold text-lg">Non sono riuscito a preparare il test.</p>
+        <p className="text-muted">Controlla la connessione e riprova.</p>
+        <button type="button" onClick={loadNewTest} className="btn-zucca">
+          Riprova
         </button>
-        <span className="badge-leaf">Test di Livello Adattivo</span>
-      </header>
+        <button type="button" onClick={onBack} className="text-sm font-bold text-muted h-11 px-4 cursor-pointer">
+          Chiudi
+        </button>
+      </div>
+    );
+  }
 
-      {isLoading ? (
-        <div className="bento-card text-center py-16 space-y-6">
-          <Mascot pose="thinking" size={150} speechBubble="Sto preparando il tuo test di livello personalizzato..." />
-          <div className="space-y-2">
-            <h3 className="text-xl font-extrabold text-ink font-display">
-              Generazione domande in corso
-            </h3>
-            <p className="text-xs sm:text-sm font-medium text-ink/70 max-w-sm mx-auto">
-              Difficoltà progressiva da A1 a C2 per individuare esattamente dove ti trovi.
+  if (testResult) {
+    const below = testResult.resultLevel === 'Sotto A1';
+    const studyLevel: CEFRLevel = below ? 'A1' : (testResult.resultLevel as CEFRLevel);
+    const reached = CEFR_LEVELS.filter((lvl) => testResult.levelBreakdown[lvl]?.total > 0);
+    return (
+      <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
+        {!below && <Confetti />}
+        <div className="max-w-xl mx-auto pb-[max(env(safe-area-inset-bottom),1.25rem)]">
+          <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+            <Mascot pose={below ? 'greeting' : 'happy'} size={140} variant="blend" mood={below ? 'idle' : 'cheer'} className="mx-auto" />
+            <p className="text-sm font-bold opacity-70 mt-1">Il tuo livello</p>
+            <h1 className="text-[3.25rem] leading-none font-bold">{below ? 'Si parte da A1' : testResult.resultLevel}</h1>
+            <p className="opacity-75 mt-2">
+              {testResult.totalCorrect} risposte giuste su {testResult.totalQuestions}.{below ? ' Nessun problema: si comincia dalle basi.' : ''}
             </p>
-          </div>
-        </div>
-      ) : errorMsg ? (
-        <div className="bento-card text-center py-12 space-y-6">
-          <Mascot pose="digging" size={130} speechBubble="Oops! Qualcosa non è andato." />
-          <div className="space-y-2">
-            <p className="text-base font-extrabold text-bad-ink font-display">{errorMsg}</p>
-          </div>
-          <button type="button" onClick={loadNewTest} className="btn-zucca py-3 px-8 text-sm">
-            Riprova 🔄
-          </button>
-        </div>
-      ) : testResult ? (
-        /* IMMERSIVE CELEBRATIVE RESULTS SCREEN */
-        <div className="space-y-8 animate-fade-in text-center">
-          {/* Main Hero Card with Rocky protagonist */}
-          <div className="bento-card p-6 sm:p-8 space-y-6 border-2 border-line/40 bg-surface">
-            <div className="relative">
-              <Mascot
-                pose={testResult.resultLevel === 'Sotto A1' ? 'greeting' : 'happy'}
-                size={160}
-                speechBubble={
-                  testResult.resultLevel === 'Sotto A1'
-                    ? 'Ottimo inizio! Con il nostro percorso saliremo di livello in un lampo! 🦝'
-                    : `Fantastico traguardo! Il tuo livello stimato è ${testResult.resultLevel}! 🎉`
-                }
-              />
-            </div>
-
-            <div className="space-y-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-moss-ink font-display">
-                Esito Test di Livello Adattivo
-              </span>
-              
-              <div className="flex items-center justify-center gap-3">
-                <span className="text-4xl sm:text-5xl font-black text-primary font-display">
-                  {testResult.resultLevel}
-                </span>
-              </div>
-
-              <p className="text-sm font-bold text-ink/90 font-display">
-                {testResult.totalCorrect} risposte corrette su {testResult.totalQuestions} ({testResult.totalQuestions > 0 ? Math.round((testResult.totalCorrect / testResult.totalQuestions) * 100) : 0}%)
-              </p>
-            </div>
-
-            {/* Level breakdown cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-left">
-              {CEFR_LEVELS.map((lvl) => {
-                const b = testResult.levelBreakdown[lvl];
-                const wasAdministered = b && b.total > 0;
-                return (
-                  <div
-                    key={lvl}
-                    className={`p-4 rounded-2xl border-2 space-y-2 transition-all ${
-                      !wasAdministered
-                        ? 'bg-ground/40 border-dashed border-line/20 opacity-50'
-                        : b.passed
-                        ? 'bg-ground border-line shadow-2xs'
-                        : 'bg-ground border-reward/50'
-                    }`}
-                  >
-                    <div className="flex justify-between items-center">
-                      <span className="font-extrabold font-display text-base text-ink">
-                        {lvl}
-                      </span>
-                      <span
-                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                          !wasAdministered
-                            ? 'bg-surface text-muted'
-                            : b.passed
-                            ? 'bg-moss text-on-moss'
-                            : 'bg-reward text-on-reward'
-                        }`}
-                      >
-                        {!wasAdministered ? 'Non affrontato' : b.passed ? '✓ Superato' : 'Da rivedere'}
-                      </span>
-                    </div>
-
-                    {/* Progress track */}
-                    {wasAdministered && (
-                      <div className="progress-track h-2.5">
-                        <div
-                          className={`progress-fill ${b.passed ? 'progress-fill-muschio' : 'progress-fill-ocra'}`}
-                          style={{ width: `${b.percent}%` }}
-                        />
+          </header>
+          <div className="px-5 mt-6 space-y-6">
+            <section>
+              <h2 className="text-lg font-bold mb-2">Com'è andata, livello per livello</h2>
+              <ul className="bg-surface rounded-[20px] border border-edge shadow-card divide-y divide-edge overflow-hidden">
+                {reached.map((lvl) => {
+                  const b = testResult.levelBreakdown[lvl];
+                  return (
+                    <li key={lvl} className="flex items-center gap-3 px-4 py-3">
+                      <span className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center font-bold ${b.passed ? 'bg-ok-soft text-ok-ink' : 'bg-ink/6 text-muted'}`}>{lvl}</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="h-2.5 rounded-full bg-ink/10 overflow-hidden">
+                          <div className={`h-full rounded-full ${b.passed ? 'bg-ok' : 'bg-reward'}`} style={{ width: `${b.percent}%` }} />
+                        </div>
+                        <p className="text-sm text-muted mt-1">
+                          {b.correct} su {b.total}, {b.passed ? 'superato' : 'non ancora'}
+                        </p>
                       </div>
-                    )}
-
-                    <p className="text-[11px] font-bold text-ink/75">
-                      {!wasAdministered
-                        ? 'Interrotto prima'
-                        : `${b.correct}/${b.total} corrette (${b.percent}%)`}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Action Buttons */}
-            <div className="pt-4 flex flex-col sm:flex-row gap-3">
+                      {b.passed && <Check className="w-5 h-5 shrink-0 text-ok-ink" />}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="text-sm text-muted mt-2">Gli errori sono nel Ripasso.</p>
+            </section>
+            <div className="space-y-2.5">
               <button
                 type="button"
                 onClick={() => {
-                  const chosenLevel: CEFRLevel =
-                    testResult.resultLevel === 'Sotto A1' ? 'A1' : (testResult.resultLevel as CEFRLevel);
-                  onUpdateProfile({
-                    livelloStudioAttivo: chosenLevel,
-                    currentLevel: testResult.resultLevel,
-                    lastTestDate: testResult.takenAt,
-                  });
+                  onUpdateProfile({ livelloStudioAttivo: studyLevel, currentLevel: testResult.resultLevel, lastTestDate: testResult.takenAt });
                   onBack();
                 }}
-                className="btn-zucca flex-1 py-4 text-base cursor-pointer shadow-md"
+                className="btn-zucca w-full text-base"
               >
-                Imposta piano di studi su {testResult.resultLevel === 'Sotto A1' ? 'A1' : testResult.resultLevel} 🎯
+                Studia al livello {studyLevel}
               </button>
-              <button
-                type="button"
-                onClick={loadNewTest}
-                className="btn-secondary flex-1 py-3.5 text-sm cursor-pointer"
-              >
-                Rifai il test con nuove domande 🔄
+              <button type="button" onClick={loadNewTest} className="btn-secondary w-full text-base">
+                Rifai il test
               </button>
             </div>
-          </div>
-
-          {/* Test History List */}
-          {testHistory.length > 1 && (
-            <div className="bento-card space-y-3 text-left">
-              <h3 className="font-extrabold font-display text-base text-ink">Storico dei tuoi test</h3>
-              <div className="space-y-2">
-                {testHistory.slice(1).map((item, idx) => (
-                  <div
-                    key={item.id || idx}
-                    className="p-3.5 bg-ground rounded-2xl border border-line/30 flex justify-between items-center text-xs"
-                  >
-                    <div>
-                      <span className="font-bold text-ink font-display text-sm">
-                        Livello {item.resultLevel}
+            {testHistory.length > 1 && (
+              <section>
+                <h2 className="text-lg font-bold mb-2">I test di prima</h2>
+                <ul className="bg-surface rounded-[20px] border border-edge shadow-card divide-y divide-edge overflow-hidden">
+                  {testHistory.slice(1).map((item, idx) => (
+                    <li key={item.id || idx} className="flex items-center justify-between gap-3 px-4 py-3">
+                      <span className="font-bold">{item.resultLevel}</span>
+                      <span className="text-sm text-muted">
+                        {item.totalCorrect} su {item.totalQuestions}, {new Date(item.takenAt).toLocaleDateString('it-IT')}
                       </span>
-                      <span className="text-ink/70 ml-2 font-semibold">
-                        ({item.totalCorrect}/{item.totalQuestions} corrette)
-                      </span>
-                    </div>
-                    <span className="text-primary font-bold">
-                      {new Date(item.takenAt).toLocaleDateString('it-IT')}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      ) : currentQ ? (
-        /* ACTIVE QUESTION FLOW */
-        <div className="space-y-6">
-          {/* Header Level & Progress Bar */}
-          <div className="space-y-2.5">
-            <div className="flex justify-between items-center text-xs font-extrabold font-display text-ink">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-black px-3 py-0.5 rounded-full bg-primary text-on-primary">
-                  Livello {currentLevel}
-                </span>
-                <span>
-                  Domanda {currentQuestionInLevel + 1} di {currentLevelQuestions.length || 6}
-                </span>
-              </div>
-              <span className="text-primary">
-                {Math.round(((currentQuestionInLevel + 1) / (currentLevelQuestions.length || 6)) * 100)}%
-              </span>
-            </div>
-
-            {/* Thick Progress Track */}
-            <div className="progress-track h-3.5">
-              <div
-                className="progress-fill progress-fill-muschio"
-                style={{
-                  width: `${((currentQuestionInLevel + 1) / (currentLevelQuestions.length || 6)) * 100}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Reading Context if applicable */}
-          {currentQ.testo_contesto && (
-            <div className="bento-card bg-ground space-y-2 border-l-6 border-line">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-moss-ink font-display">
-                📖 Leggi il brano seguente:
-              </span>
-              <p className="text-xs sm:text-sm text-ink leading-relaxed font-medium italic">
-                "{currentQ.testo_contesto}"
-              </p>
-            </div>
-          )}
-
-          {/* Question Card */}
-          <div className="bento-card p-6 sm:p-7 space-y-6">
-            <h2 className="text-xl sm:text-2xl font-extrabold font-display text-ink leading-tight">
-              {currentQ.domanda}
-            </h2>
-
-            {/* Answer Input Options */}
-            {currentQ.tipo === 'multiple_choice' || currentQ.tipo === 'reading_comprehension' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {(currentQ.opzioni || []).map((opt, oIdx) => (
-                  <button
-                    key={oIdx}
-                    type="button"
-                    onClick={() => setUserAnswers((prev) => ({ ...prev, [currentQ.id]: opt }))}
-                    className={`p-4 sm:p-5 rounded-2xl text-left text-xs sm:text-sm font-extrabold font-display border-2 transition-all cursor-pointer ${
-                      currentAnswer === opt
-                        ? 'bg-primary border-primary ring-4 ring-primary/30 text-on-primary shadow-sm'
-                        : 'bg-ground border-line/30 hover:border-primary text-ink'
-                    }`}
-                  >
-                    {opt}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <input
-                  type="text"
-                  value={currentAnswer}
-                  onChange={(e) => setUserAnswers((prev) => ({ ...prev, [currentQ.id]: e.target.value }))}
-                  placeholder="Scrivi la tua risposta qui..."
-                  className="w-full p-4 rounded-2xl bg-ground border-2 border-line/40 focus:border-primary focus:outline-none text-base text-ink font-bold"
-                />
-              </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
-
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={handleNextQuestion}
-                disabled={!currentAnswer.trim()}
-                className="btn-zucca w-full py-4 text-base disabled:opacity-50 cursor-pointer"
-              >
-                {currentQuestionInLevel < currentLevelQuestions.length - 1
-                  ? 'Prossima Domanda →'
-                  : currentLevelIndex < CEFR_LEVELS.length - 1
-                  ? 'Verifica Livello e Continua →'
-                  : 'Concludi Test e Calcola Livello 🎯'}
-              </button>
-            </div>
           </div>
         </div>
-      ) : null}
-    </div>
+      </div>
+    );
+  }
+
+  if (!currentQ) {
+    return frame(
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center">
+        <Mascot pose="thinking" size={130} />
+        <p className="font-bold text-lg">Non ci sono domande per questo livello.</p>
+        <button type="button" onClick={loadNewTest} className="btn-zucca">
+          Riprova
+        </button>
+        <button type="button" onClick={onBack} className="text-sm font-bold text-muted h-11 px-4 cursor-pointer">
+          Chiudi
+        </button>
+      </div>
+    );
+  }
+
+  const blockSize = currentLevelQuestions.length || 6;
+  const withOptions = (currentQ.tipo === 'multiple_choice' || currentQ.tipo === 'reading_comprehension') && (currentQ.opzioni || []).length >= 2;
+  return frame(
+    <>
+      <div className="flex items-center gap-3 h-12">
+        {closeButton}
+        <TailProgress value={currentQuestionInLevel / blockSize} className="flex-1" label={`Avanzamento nel livello ${currentLevel}`} />
+        <span className="shrink-0 text-sm font-bold tabular-nums text-muted">
+          {currentQuestionInLevel + 1}/{blockSize}
+        </span>
+      </div>
+      <ol className="flex items-center gap-1.5 mt-2" aria-label="Livelli del test">
+        {CEFR_LEVELS.map((lvl, i) => (
+          <li
+            key={lvl}
+            aria-current={i === currentLevelIndex ? 'step' : undefined}
+            className={`flex-1 h-8 rounded-full flex items-center justify-center text-xs font-bold ${
+              i < currentLevelIndex ? 'bg-ok-soft text-ok-ink' : i === currentLevelIndex ? 'bg-primary text-on-primary' : 'bg-ink/6 text-muted'
+            }`}
+          >
+            {lvl}
+          </li>
+        ))}
+      </ol>
+
+      <div key={currentQ.id} className="flex-1 flex flex-col pt-5 animate-screen">
+        {currentQ.testo_contesto && (
+          <p className="font-word text-lg leading-relaxed bg-surface border border-edge rounded-2xl p-4 mb-4" lang={targetLang}>
+            {currentQ.testo_contesto}
+          </p>
+        )}
+        <h1 className="text-[1.4rem] leading-snug font-bold text-balance">{currentQ.domanda}</h1>
+
+        {withOptions ? (
+          <div className="mt-auto pt-6 space-y-2.5" role="radiogroup" aria-label="Risposte">
+            {(currentQ.opzioni || []).map((opt, i) => {
+              const on = currentAnswer === opt;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setUserAnswers((prev) => ({ ...prev, [currentQ.id]: opt }))}
+                  lang={targetLang}
+                  className={`w-full min-h-[3.5rem] px-4 py-3 rounded-2xl border-[1.5px] text-left font-word text-lg font-semibold leading-snug cursor-pointer transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-none ${
+                    on ? 'bg-primary border-primary text-on-primary shadow-[0_3px_0_var(--primary-deep)]' : 'bg-surface border-edge shadow-[0_3px_0_var(--edge)]'
+                  }`}
+                >
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <input
+            type="text"
+            value={currentAnswer}
+            onChange={(e) => setUserAnswers((prev) => ({ ...prev, [currentQ.id]: e.target.value }))}
+            onKeyDown={(e) => e.key === 'Enter' && currentAnswer.trim() && handleNextQuestion()}
+            placeholder="Scrivi la risposta"
+            aria-label="La tua risposta"
+            lang={targetLang}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="input-tana w-full h-14 font-word text-xl font-semibold mt-5"
+          />
+        )}
+
+        <div className={withOptions ? 'pt-4' : 'mt-auto pt-6'}>
+          <button type="button" onClick={handleNextQuestion} disabled={!currentAnswer.trim()} className="btn-zucca w-full text-base">
+            Avanti
+          </button>
+          <p className="text-sm text-muted text-center mt-3">È un test: le correzioni arrivano alla fine.</p>
+        </div>
+      </div>
+    </>
   );
 };
