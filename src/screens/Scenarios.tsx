@@ -27,6 +27,7 @@ import { openContent, scenarioContent } from '../services/content';
 import { Live, useLive } from '../services/live';
 import { NextIsComing, WaitScreen } from '../ui/Waiting';
 import { useGrowing } from '../ui/useGrowing';
+import { Rate } from '../ui/Rate';
 import { fetchScenarios, saveScenarioRecord } from '../services/firebase';
 import { fetchConfusables } from '../services/reviewApi';
 import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../data/languages';
@@ -693,6 +694,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
               </ul>
             </section>
           )}
+          <Rate id={(data as ScenarioContent & { id?: string }).id || ''} question="Com’era questo scenario?" />
           <div className="space-y-2.5">
             <button type="button" onClick={() => start(scenarioId, contextName)} className="btn-zucca w-full text-base">
               Rifai con parole nuove

@@ -944,18 +944,20 @@ Rispondi SOLO in JSON:
 // API 2: Generate Grammar Exercises
 router.post("/generate-grammar", async (req, res) => {
   try {
-    const { topicName, level = "A1", targetLang = "en", nativeLang = "it", targetName = "Inglese", nativeName = "Italiano", skipTheory = false } = req.body;
+    const { topicName, level = "A1", targetLang = "en", nativeLang = "it", targetName = "Inglese", nativeName = "Italiano", skipTheory = false, count = 10, avoid = [] } = req.body;
+    const howMany = Math.max(3, Math.min(10, Number(count) || 10));
+    const avoidList = (Array.isArray(avoid) ? avoid : []).filter((x: any) => typeof x === "string" && x.trim()).slice(0, 20).map((x: string) => x.trim().slice(0, 140));
     if (!topicName) {
       return res.status(400).json({ error: "topicName is required" });
     }
 
     const ai = getGeminiClient();
-    const prompt = `Genera una lezione e 10 esercizi di grammatica su: "${topicName}" (livello CEFR ${level}).
+    const prompt = `Genera una lezione e ${howMany} esercizi di grammatica su: "${topicName}" (livello CEFR ${level}).
 Destinatario: studente di madrelingua ${nativeName} (${nativeLang}) che impara ${targetName} (${targetLang}).
 
 1. "theory": spiegazione in ${nativeName}, in Markdown semplice (titoletti con ##, elenchi con -, **grassetto**, al massimo una tabella). Breve e concreta: quando si usa, come si forma, 3-4 esempi in ${targetName} con traduzione, e l'errore tipico che fa un ${nativeName} con la forma giusta accanto.
 
-2. "exercises": 10 esercizi in ordine di difficoltà crescente: prima riconoscere (multiple_choice), poi completare (fill_in_blank), infine costruire (sentence_reorder). Circa 4 + 3 + 3. Frasi tutte diverse, in contesti quotidiani diversi, lessico di livello ${level}.
+2. "exercises": ${howMany} esercizi in ordine di difficoltà crescente: prima riconoscere (multiple_choice), poi completare (fill_in_blank), infine costruire (sentence_reorder). Circa 4 + 3 + 3. Frasi tutte diverse, in contesti quotidiani diversi, lessico di livello ${level}.
 
 REGOLE PER TIPO
 - "multiple_choice": "question" è una frase in ${targetName} con ___ al posto della parte da scegliere (oppure una domanda breve). "options": 4 opzioni. Le 3 sbagliate devono essere gli errori che uno studente ${nativeName} fa DAVVERO su questo argomento: calco dall'italiano, forma vicina ma sbagliata, tempo o ausiliare confuso. Niente opzioni assurde o di un'altra categoria. UNA sola opzione può essere corretta: nessun'altra deve essere accettabile, nemmeno in un altro registro. Lunghezze simili.
@@ -981,7 +983,7 @@ Rispondi SOLO in JSON con questa struttura:
       "explanation": "..."
     }
   ]
-}${skipTheory ? '\nLa spiegazione esiste già: lascia "theory" come stringa vuota e scrivi solo gli esercizi.' : ""}`;
+}${skipTheory ? '\nLa spiegazione esiste già: lascia "theory" come stringa vuota e scrivi solo gli esercizi.' : ""}${avoidList.length ? `\nQuesti esercizi esistono già: scrivine di diversi, con altre frasi e altre situazioni.\n- ${avoidList.join("\n- ")}` : ""}`;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.7-flash",

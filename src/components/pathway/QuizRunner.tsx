@@ -71,7 +71,7 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
   const plays = grown.plays.slice(0, 10);
   const questions = grown.raws.slice(0, 10);
   const pending = Boolean(live && !live.done) && plays.length < 10;
-  const loading = !plays.length && !live?.done;
+  const loading = plays.length < 3 && !live?.done;
   const failedToLoad = Boolean(live?.done && !plays.length);
 
   const right = plays.filter((_, i) => outcomes[i] && outcomes[i] !== 'wrong').length;

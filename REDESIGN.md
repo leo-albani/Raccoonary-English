@@ -68,6 +68,15 @@ Registrazione convertita in WAV 16 kHz (`src/services/speech.ts`) e mandata a `/
 - **Attese residue**: `ui/Waiting.tsx`, una parola della tana da girare.
 - Tempi reali nei log delle funzioni: `[tempo] /percorso 200 3.2s` e `[tempo] primo pezzo 0.9s, tutto 4.1s`.
 
+## La banca degli esercizi (su `main`)
+
+- `services/bank.ts`: ogni esercizio di grammatica, domanda di checkpoint o mini test, lettura e scenario scritto dall'AI viene tenuto, con un'impronta del contenuto per non salvare due volte la stessa cosa.
+- Sul dispositivo: gli elementi e la storia di chi studia con ciascuno (visto, giusto, sbagliato). Condivisa tra chi ha fatto l'accesso: un documento per argomento sotto `sharedContent/bank~…` (le regole Firestore lo permettono già), con i voti di tutti.
+- Una sessione di grammatica parte da 6 esercizi salvati (mai visti, poi quelli sbagliati, poi i più vecchi; quelli visti negli ultimi 2 giorni riposano) e chiede all'AI solo i 4 che mancano, dicendole cosa esiste già. Con 40 esercizi salvati per un argomento non si genera più niente.
+- Letture: un testo non letto da 14 giorni si riapre subito; finché l'argomento ha meno di 6 testi, ogni lettura ne ordina uno nuovo in sottofondo. Scenari: lo stesso, con 3.
+- Voti (`ui/Rate.tsx`): pollice su o giù dopo ogni esercizio e alla fine di letture e scenari. Il pollice giù lo toglie dalla circolazione (subito per tutti se lo dà l'amministratore, altrimenti al secondo voto contrario). Due «Era giusta» sullo stesso esercizio lo mettono da parte.
+- Gli esercizi partono quando ce ne sono almeno 3 pronti, non al primo.
+
 ## Schermate rifatte nella fase 3 (su `main`)
 
 - Profilo (righe raggruppate, pannelli dal basso `ui/Sheet.tsx`), elenco parole (`TanaManager`), «Aggiungi parole» (le liste scritte a mano si leggono senza AI: `services/simpleList.ts`), test di livello, accesso, benvenuto, creazione profilo, nuova presentazione sui cinque tab (`components/Tutorial.tsx`).

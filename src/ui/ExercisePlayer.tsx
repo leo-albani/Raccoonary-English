@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { recordAnswer, recordOverride } from '../services/stats';
+import { bank as exerciseBank } from '../services/bank';
+import { Rate } from './Rate';
 import { Check, Volume2, X } from 'lucide-react';
 import { Exercise } from '../types';
 import { gradeSentence, normalizeSentence, sameSentence } from '../engine/gradeSentence';
@@ -172,6 +174,7 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
     setOutcome(result);
     setNote(message);
     recordAnswer(result !== 'wrong');
+    exerciseBank.result(exercise.id, result !== 'wrong');
     onResult(result, given);
   };
 
@@ -200,6 +203,7 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
     setOutcome('right');
     setNote('Segnata come giusta.');
     recordOverride();
+    exerciseBank.doubt(exercise.id);
     onOverride?.();
   };
 
@@ -231,6 +235,7 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
         )}
         {note && <p className="text-sm mt-1.5">{note}</p>}
         {exercise.explanation && <p className="text-sm mt-1.5 leading-snug">{exercise.explanation}</p>}
+        <Rate key={exercise.id} id={exercise.id} compact />
       </div>
     </div>
   );

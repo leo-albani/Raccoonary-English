@@ -19,6 +19,7 @@ import { CEFRLevel, ExerciseError, ReadingText, UserProfile, VocabItem } from '.
 import { openContent, prepareContent, readingContent } from '../services/content';
 import { Live, useLive } from '../services/live';
 import { WaitScreen } from '../ui/Waiting';
+import { Rate } from '../ui/Rate';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { INTEREST_OPTIONS } from '../data/interests';
 import { playSound } from '../services/sound';
@@ -225,6 +226,7 @@ export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExercis
               </ul>
             </section>
           )}
+          <Rate id={text.id} question="Com’era questa lettura?" />
           <div className="space-y-2.5">
             <button type="button" onClick={generate} className="btn-zucca w-full text-base">
               Un'altra lettura così

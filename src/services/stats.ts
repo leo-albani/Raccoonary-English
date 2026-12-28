@@ -58,7 +58,8 @@ function writeLocal(): void {
   }
 }
 
-const remote = () => (db && !scope.userId.startsWith('local_user') ? doc(db, 'users', scope.userId, 'profiles', scope.lang, 'stats', 'days') : null);
+// Kept as a field of the profile document, which the security rules already let its owner write.
+const remote = () => (db && !scope.userId.startsWith('local_user') ? doc(db, 'users', scope.userId, 'profiles', scope.lang) : null);
 
 function merge(a: Days, b: Days): Days {
   const out: Days = { ...a };
@@ -82,7 +83,7 @@ export function setStatsScope(userId: string, lang: string): void {
   getDoc(ref)
     .then((snap) => {
       if (asked.userId !== scope.userId || asked.lang !== scope.lang) return;
-      const data = snap.exists() ? (snap.data().days as Days) : null;
+      const data = snap.exists() ? (snap.data().statsDays as Days) : null;
       if (data) {
         days = merge(days, data);
         writeLocal();
@@ -102,7 +103,7 @@ function bump(field: keyof Day, by = 1): void {
   if (!ref) return;
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
-    setDoc(ref, { days: { [k]: days[k] } }, { merge: true }).catch(() => {});
+    setDoc(ref, { statsDays: { [k]: days[k] } }, { merge: true }).catch(() => {});
   }, 4000);
 }
 

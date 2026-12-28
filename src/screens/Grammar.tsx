@@ -105,7 +105,8 @@ export const Grammar: React.FC<GrammarProps> = ({
     (ex, i) => fromLegacyExercise(ex, i),
     session
   );
-  const loading = pending && !plays.length;
+  // A small head start, so that answering fast never catches up with the writing.
+  const loading = pending && plays.length < 3;
   const loadFailed = Boolean(live?.done && (live.failed || !plays.length));
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<Record<number, PlayOutcome>>({});

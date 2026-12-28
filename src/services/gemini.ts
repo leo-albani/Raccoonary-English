@@ -233,13 +233,15 @@ export async function generateGrammarLesson(
   targetName?: string,
   nativeName?: string,
   onUpdate?: (lesson: GrammarLesson) => void,
-  skipTheory: boolean = false
+  skipTheory: boolean = false,
+  count: number = 10,
+  avoid: string[] = []
 ): Promise<GrammarLesson> {
   let data: any;
   try {
     data = await postLive<any>(
       '/api/generate-grammar',
-      { topicName, level, targetLang, nativeLang, targetName, nativeName, skipTheory },
+      { topicName, level, targetLang, nativeLang, targetName, nativeName, skipTheory, count, avoid },
       onUpdate ? (raw) => onUpdate(normaliseGrammar(raw)) : undefined
     );
   } catch {

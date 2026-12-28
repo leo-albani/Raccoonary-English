@@ -427,8 +427,8 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
                 </p>
               )}
               <div className="sticky bottom-0 mt-auto pt-6 pb-1 bg-gradient-to-t from-ground via-ground to-transparent">
-                <button type="button" onClick={() => setStep('practice')} disabled={!plays.length} className="btn-zucca w-full text-base">
-                  {!plays.length ? 'Preparo gli esercizi…' : pending ? 'Fai gli esercizi' : `Fai gli esercizi, ${plays.length}`}
+                <button type="button" onClick={() => setStep('practice')} disabled={!plays.length || (pending && plays.length < 3)} className="btn-zucca w-full text-base">
+                  {!plays.length || (pending && plays.length < 3) ? 'Preparo gli esercizi…' : pending ? 'Fai gli esercizi' : `Fai gli esercizi, ${plays.length}`}
                 </button>
               </div>
             </div>
