@@ -173,6 +173,11 @@ export interface VocabItem {
   nextReviewAt: number; // timestamp in ms
   correctStreak: number;
   wrongCount: number;
+  /** Tailor-made wrong answers for multiple choice: words the learner really confuses with this one. */
+  confusables?: Array<{ term: string; translation: string }>;
+  /** Phonetic transcription and a pronunciation tip, filled in the first time the word is practised aloud. */
+  ipa?: string;
+  pronunciationTip?: string;
 }
 
 export type ExerciseType = 'multiple_choice' | 'fill_in_blank' | 'sentence_transformation' | 'matching' | 'translation' | 'sentence_reorder';

@@ -559,6 +559,166 @@ function getFallbackGrammarExercises(topicName: string, level: string = "A1") {
   ];
 }
 
+// API 1.6: Tailor-made wrong answers for a whole review session (one call, results are saved on each word)
+router.post("/generate-confusables", async (req, res) => {
+  try {
+    const { items, targetName = "inglese", nativeName = "italiano" } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: "items is required", voci: [] });
+    }
+    const batch = items
+      .filter((i: any) => i && typeof i.id === "string" && typeof i.term === "string" && typeof i.translation === "string")
+      .slice(0, 25)
+      .map((i: any) => ({ id: i.id, voce: i.term.slice(0, 80), traduzione: i.translation.slice(0, 120) }));
+
+    const ai = getGeminiClient();
+    const prompt = `Sei un insegnante di ${targetName} per studenti di madrelingua ${nativeName}. Stai preparando le risposte SBAGLIATE di un quiz a scelta multipla: devono essere trabocchetti veri, non parole a caso.
+
+Per ogni voce proponi 4 "trabocchetti": parole o espressioni in ${targetName} che uno studente ${nativeName} confonde davvero con la voce. Usa, in quest'ordine di preferenza:
+1. grafia o suono molto simile (es. thorough / through / though / tough);
+2. falsi amici: parole la cui forma ricorda la TRADUZIONE della voce (es. per "sensible" = ragionevole, il trabocchetto è "sensitive" = sensibile);
+3. parole dello stesso campo che lo studente scambia ma che significano un'altra cosa (es. borrow / lend, rise / raise).
+
+Regole obbligatorie:
+- Stessa parte del discorso e stessa forma della voce (se la voce è un verbo con "to", anche i trabocchetti hanno "to").
+- Ogni trabocchetto deve avere un significato CHIARAMENTE DIVERSO: non deve mai essere un sinonimo della voce, né una traduzione accettabile della sua traduzione. Se hai un dubbio, scartalo.
+- "traduzione": 1-3 parole in ${nativeName}, stesso registro e lunghezza simile alla traduzione della voce.
+- Niente ripetizioni e non ripetere la voce stessa.
+
+Voci:
+${JSON.stringify(batch)}
+
+Rispondi SOLO in JSON: {"voci":[{"id":"...","trabocchetti":[{"termine":"...","traduzione":"..."}]}]}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.6-flash",
+      contents: prompt,
+      config: { responseMimeType: "application/json" },
+    });
+
+    const parsed = JSON.parse(cleanJsonOutput(response.text || "{}"));
+    const rawList = Array.isArray(parsed.voci) ? parsed.voci : [];
+    const knownIds = new Set(batch.map((b: any) => b.id));
+    const voci = rawList
+      .filter((v: any) => v && knownIds.has(v.id))
+      .map((v: any) => ({
+        id: v.id,
+        trabocchetti: (Array.isArray(v.trabocchetti) ? v.trabocchetti : [])
+          .map((t: any) => ({
+            term: typeof t?.termine === "string" ? t.termine.trim() : "",
+            translation: typeof t?.traduzione === "string" ? t.traduzione.trim() : "",
+          }))
+          .filter((t: any) => t.term && t.translation)
+          .slice(0, 5),
+      }));
+    res.json({ voci });
+  } catch (err: any) {
+    console.error("Error generating confusables:", err);
+    res.status(500).json({ error: err.message || "Failed to generate confusables", voci: [] });
+  }
+});
+
+// API 1.7: Phonetics and a tip for each word of a pronunciation session
+router.post("/pronunciation-pack", async (req, res) => {
+  try {
+    const { items, targetName = "inglese", nativeName = "italiano" } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: "items is required", voci: [] });
+    }
+    const batch = items
+      .filter((i: any) => i && typeof i.id === "string" && typeof i.term === "string")
+      .slice(0, 20)
+      .map((i: any) => ({ id: i.id, voce: i.term.slice(0, 160) }));
+
+    const ai = getGeminiClient();
+    const prompt = `Sei un insegnante di pronuncia di ${targetName} per madrelingua ${nativeName}.
+Per ogni voce restituisci:
+- "ipa": trascrizione fonetica IPA tra barre (pronuncia standard, es. "/ˈθʌr.ə/"). Per una frase, la trascrizione dell'intera frase.
+- "consiglio": UNA frase breve in ${nativeName} sull'errore tipico che un ${nativeName} fa su questa voce e come evitarlo (posizione della lingua, accento della parola, lettere mute, vocali lunghe/corte). Concreto, niente generalità.
+
+Voci:
+${JSON.stringify(batch)}
+
+Rispondi SOLO in JSON: {"voci":[{"id":"...","ipa":"/.../","consiglio":"..."}]}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.6-flash",
+      contents: prompt,
+      config: { responseMimeType: "application/json" },
+    });
+    const parsed = JSON.parse(cleanJsonOutput(response.text || "{}"));
+    const knownIds = new Set(batch.map((b: any) => b.id));
+    const voci = (Array.isArray(parsed.voci) ? parsed.voci : [])
+      .filter((v: any) => v && knownIds.has(v.id))
+      .map((v: any) => ({
+        id: v.id,
+        ipa: typeof v.ipa === "string" ? v.ipa.trim() : "",
+        tip: typeof v.consiglio === "string" ? v.consiglio.trim() : "",
+      }));
+    res.json({ voci });
+  } catch (err: any) {
+    console.error("Error generating pronunciation pack:", err);
+    res.status(500).json({ error: err.message || "Failed to generate pronunciation pack", voci: [] });
+  }
+});
+
+// API 1.8: Listen to the learner's recording and judge the pronunciation
+router.post("/assess-pronunciation", async (req, res) => {
+  try {
+    const { audioBase64, mimeType = "audio/wav", text, targetName = "inglese", nativeName = "italiano" } = req.body || {};
+    if (!audioBase64 || typeof audioBase64 !== "string" || !text || typeof text !== "string") {
+      return res.status(400).json({ error: "audioBase64 and text are required" });
+    }
+    if (audioBase64.length > 6_000_000) {
+      return res.status(413).json({ error: "Recording too long" });
+    }
+
+    const ai = getGeminiClient();
+    const prompt = `Ascolta la registrazione. Uno studente di madrelingua ${nativeName} sta provando a pronunciare in ${targetName}: "${text.slice(0, 300)}".
+
+Valuta SOLO quello che senti davvero nell'audio, con severità onesta: non essere indulgente e non dare per buona una parola solo perché sai quale doveva essere.
+- Se l'audio è vuoto, è solo rumore o non contiene un tentativo riconoscibile, rispondi con "udibile": false e "punteggio": 0.
+- "sentito": scrivi quello che lo studente ha detto così come suona (se una parola è storpiata, scrivila come l'hai sentita).
+- "punteggio": da 0 a 100. 90+ = quasi madrelingua; 75-89 = chiaro, con accento; 50-74 = comprensibile ma con suoni sbagliati; sotto 50 = difficile da capire o parola sbagliata.
+- "parole": per ogni parola del testo atteso, "ok" true/false e, se false, una "nota" brevissima in ${nativeName} sul suono sbagliato (es. "th detto come t", "accento sulla sillaba sbagliata", "i corta detta lunga").
+- "consiglio": una sola frase in ${nativeName}, concreta, sulla cosa più importante da correggere. Se è tutto giusto, dillo in poche parole.
+
+Rispondi SOLO in JSON:
+{"udibile": true, "sentito": "...", "punteggio": 0, "parole": [{"parola": "...", "ok": true, "nota": ""}], "consiglio": "..."}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.7-flash",
+      contents: [
+        {
+          role: "user",
+          parts: [{ inlineData: { mimeType, data: audioBase64 } }, { text: prompt }],
+        },
+      ],
+      config: { responseMimeType: "application/json" },
+    });
+
+    const parsed = JSON.parse(cleanJsonOutput(response.text || "{}"));
+    const audible = parsed.udibile !== false;
+    const rawScore = Number(parsed.punteggio);
+    res.json({
+      audible,
+      heard: typeof parsed.sentito === "string" ? parsed.sentito : "",
+      score: audible && Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 0,
+      words: (Array.isArray(parsed.parole) ? parsed.parole : [])
+        .map((w: any) => ({
+          word: typeof w?.parola === "string" ? w.parola : "",
+          ok: w?.ok !== false,
+          note: typeof w?.nota === "string" ? w.nota : "",
+        }))
+        .filter((w: any) => w.word),
+      tip: typeof parsed.consiglio === "string" ? parsed.consiglio : "",
+    });
+  } catch (err: any) {
+    console.error("Error assessing pronunciation:", err);
+    res.status(500).json({ error: err.message || "Assessment failed" });
+  }
+});
+
 // API 2: Generate Grammar Exercises
 router.post("/generate-grammar", async (req, res) => {
   try {

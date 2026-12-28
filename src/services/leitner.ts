@@ -52,3 +52,9 @@ export function filterDueItems<T extends { id: string; box: number; nextReviewAt
   return due.slice(0, maxCount);
 }
 
+
+/** A near miss (a typo in the studied language): the word stays in its box and comes back after that box's delay. */
+export function repeatSameBox(currentBox: number): { box: number; nextReviewAt: number } {
+  const box = Math.min(5, Math.max(1, currentBox || 1));
+  return { box, nextReviewAt: Date.now() + (LEITNER_DELAYS[box] || LEITNER_DELAYS[1]) };
+}
