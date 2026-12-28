@@ -1,6 +1,13 @@
-import React, { useState } from 'react';
-import { VocabItem, ExerciseError, VocabOrigin, ExerciseErrorType } from '../types';
-import { Mascot } from '../mascot/Mascot';
+import React, { useMemo, useState } from 'react';
+import { Search, Trash2, Volume2, X } from 'lucide-react';
+import { ExerciseError, VocabItem, VocabOrigin } from '../types';
+import { viewOf } from '../engine/distractors';
+import { canSpeak, speak } from '../services/speech';
+
+/**
+ * Everything in the tana: the words and the mistakes kept for review.
+ * A list to look through, search and prune; it brings no frame of its own, the screen that shows it does.
+ */
 
 interface TanaManagerProps {
   vocabItems: VocabItem[];
@@ -8,457 +15,273 @@ interface TanaManagerProps {
   onDeleteItem: (itemId: string) => void;
   onDeleteExerciseError?: (errorId: string) => void;
   onClose?: () => void;
+  nativeLang?: string;
 }
 
-export const TanaManager: React.FC<TanaManagerProps> = ({
-  vocabItems,
-  exerciseErrors = [],
-  onDeleteItem,
-  onDeleteExerciseError,
-  onClose,
-}) => {
-  const [activeTab, setActiveTab] = useState<'vocab' | 'errors'>('vocab');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [originFilter, setOriginFilter] = useState<string>('all');
-  const [errorTypeFilter, setErrorTypeFilter] = useState<string>('all');
-  const [itemToDelete, setItemToDelete] = useState<VocabItem | null>(null);
-  const [errorToDelete, setErrorToDelete] = useState<ExerciseError | null>(null);
+type WordFilter = 'all' | 'due' | 'weak' | 'translator' | 'reading' | 'lessons' | 'import';
 
-  const getOriginLabel = (origin: VocabOrigin) => {
-    switch (origin) {
-      case 'import':
-        return 'Importato da file';
-      case 'translator_search':
-        return 'Traduttore (ricerca)';
-      case 'translator_lookup':
-        return 'Traduttore (parola)';
-      case 'reading_word':
-        return 'Lettura (parola)';
-      case 'grammar_error':
-        return 'Grammatica';
-      case 'reading_error':
-        return 'Lettura';
-      case 'exercise_error':
-        return 'Esercizio';
-      default:
-        return origin;
-    }
-  };
+const ORIGIN_GROUP: Partial<Record<VocabOrigin, WordFilter>> = {
+  translator_search: 'translator',
+  translator_lookup: 'translator',
+  reading_word: 'reading',
+  reading_error: 'reading',
+  context_practice: 'lessons',
+  ai_suggested: 'lessons',
+  special_section: 'lessons',
+  import: 'import',
+};
 
-  const getOriginColor = (origin: VocabOrigin) => {
-    switch (origin) {
-      case 'import':
-        return 'bg-blue-500/20 text-primary border-blue-500/30';
-      case 'translator_search':
-      case 'translator_lookup':
-        return 'bg-primary/20 text-primary border-primary/40';
-      case 'reading_word':
-        return 'bg-ok/20 text-ok-ink border-ok/30';
-      case 'grammar_error':
-        return 'bg-plum/20 text-plum-ink border-plum/30';
-      case 'reading_error':
-        return 'bg-ok/20 text-ok-ink border-ok/30';
-      default:
-        return 'bg-edge/50 text-muted border-edge';
-    }
-  };
+const ORIGIN_LABEL: Partial<Record<VocabOrigin, string>> = {
+  import: 'Aggiunta da te',
+  translator_search: 'Dal traduttore',
+  translator_lookup: 'Dal traduttore',
+  reading_word: 'Da una lettura',
+  context_practice: 'Da uno scenario',
+  ai_suggested: 'Da una lezione',
+  special_section: 'Dagli approfondimenti',
+};
 
-  const getErrorTypeLabel = (type: ExerciseErrorType) => {
-    switch (type) {
-      case 'grammatica':
-        return 'Grammatica';
-      case 'test_livello':
-        return 'Test di Livello';
-      case 'lettura':
-        return 'Lettura';
-      default:
-        return type;
-    }
-  };
+const ERROR_LABEL: Record<string, string> = { grammatica: 'Grammatica', test_livello: 'Test di livello', lettura: 'Lettura' };
 
-  const getErrorTypeColor = (type: ExerciseErrorType) => {
-    switch (type) {
-      case 'grammatica':
-        return 'bg-plum/20 text-plum-ink border-plum/30';
-      case 'test_livello':
-        return 'bg-primary/20 text-primary border-primary/40';
-      case 'lettura':
-        return 'bg-ok/20 text-ok-ink border-ok/30';
-      default:
-        return 'bg-edge/50 text-muted border-edge';
-    }
-  };
+const PAGE = 60;
 
-  const filteredVocabItems = vocabItems.filter((item) => {
-    const matchesSearch =
-      item.term.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.translation.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesOrigin = originFilter === 'all' || item.origin === originFilter;
-    return matchesSearch && matchesOrigin;
-  });
+function nextReview(at: number): string {
+  const days = Math.ceil((at - Date.now()) / 86400000);
+  if (days <= 0) return 'da ripassare ora';
+  if (days === 1) return 'ripasso domani';
+  return `ripasso tra ${days} giorni`;
+}
 
-  const filteredExerciseErrors = exerciseErrors.filter((item) => {
-    const matchesSearch =
-      item.domanda.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.rispostaCorretta.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.argomentoRiferimento.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesType = errorTypeFilter === 'all' || item.tipo === errorTypeFilter;
-    return matchesSearch && matchesType;
-  });
+const Boxes: React.FC<{ box: number }> = ({ box }) => (
+  <span className="inline-flex items-center gap-0.5 align-middle" aria-label={`Scatola ${box} di 5`}>
+    {[1, 2, 3, 4, 5].map((n) => (
+      <span key={n} className={`w-1.5 h-3 rounded-sm ${n <= box ? (n % 2 ? 'bg-ring-dark' : 'bg-primary') : 'bg-ink/15'}`} />
+    ))}
+  </span>
+);
 
-  const handleDeleteVocabClick = (item: VocabItem) => {
-    const hasProgress = item.box > 1 || (item.lastReviewedAt !== null && item.lastReviewedAt > 0);
-    if (!hasProgress) {
-      onDeleteItem(item.id);
-    } else {
-      setItemToDelete(item);
-    }
-  };
+export const TanaManager: React.FC<TanaManagerProps> = ({ vocabItems, exerciseErrors = [], onDeleteItem, onDeleteExerciseError, nativeLang = 'it' }) => {
+  const [tab, setTab] = useState<'words' | 'errors'>('words');
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<WordFilter>('all');
+  const [errorType, setErrorType] = useState<string>('all');
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [shown, setShown] = useState(PAGE);
+  const speechOk = useMemo(() => canSpeak(), []);
 
-  const handleDeleteErrorClick = (error: ExerciseError) => {
-    const hasProgress = error.box > 1 || (error.lastReviewedAt !== null && error.lastReviewedAt > 0);
-    if (!hasProgress && onDeleteExerciseError) {
-      onDeleteExerciseError(error.id);
-    } else {
-      setErrorToDelete(error);
-    }
-  };
+  const q = query.trim().toLowerCase();
+  const words = useMemo(() => {
+    const now = Date.now();
+    return vocabItems
+      .filter((item) => {
+        if (q && !item.term.toLowerCase().includes(q) && !item.translation.toLowerCase().includes(q)) return false;
+        if (filter === 'all') return true;
+        if (filter === 'due') return item.nextReviewAt <= now;
+        if (filter === 'weak') return item.box <= 2;
+        return ORIGIN_GROUP[item.origin] === filter;
+      })
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }, [vocabItems, q, filter]);
 
-  const confirmDeleteVocab = () => {
-    if (itemToDelete) {
-      onDeleteItem(itemToDelete.id);
-      setItemToDelete(null);
-    }
-  };
+  const errors = useMemo(
+    () =>
+      exerciseErrors
+        .filter((item) => {
+          if (q && !item.domanda.toLowerCase().includes(q) && !item.rispostaCorretta.toLowerCase().includes(q) && !item.argomentoRiferimento.toLowerCase().includes(q)) return false;
+          return errorType === 'all' || item.tipo === errorType;
+        })
+        .sort((a, b) => b.createdAt - a.createdAt),
+    [exerciseErrors, q, errorType]
+  );
 
-  const confirmDeleteError = () => {
-    if (errorToDelete && onDeleteExerciseError) {
-      onDeleteExerciseError(errorToDelete.id);
-      setErrorToDelete(null);
-    }
-  };
+  const chips = <T extends string>(options: Array<{ id: T; label: string }>, value: T, onPick: (id: T) => void) => (
+    <div className="flex gap-2 overflow-x-auto -mx-5 px-5 pb-1 [scrollbar-width:none]" role="group" aria-label="Filtra">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          aria-pressed={value === o.id}
+          onClick={() => {
+            onPick(o.id);
+            setShown(PAGE);
+          }}
+          className={`shrink-0 h-10 px-4 rounded-full border-[1.5px] text-sm font-bold cursor-pointer ${
+            value === o.id ? 'bg-primary border-primary text-on-primary' : 'bg-surface border-edge text-ink'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  // A word or mistake already reviewed is only deleted after a second tap.
+  const removeRow = (id: string, hasProgress: boolean, remove: () => void, label: string) =>
+    confirming === id ? (
+      <div className="shrink-0 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            remove();
+            setConfirming(null);
+          }}
+          className="h-10 px-3 rounded-full bg-bad text-white text-sm font-bold cursor-pointer"
+        >
+          Elimina
+        </button>
+        <button type="button" onClick={() => setConfirming(null)} className="h-10 px-3 rounded-full bg-ink/6 text-sm font-bold cursor-pointer">
+          No
+        </button>
+      </div>
+    ) : (
+      <button
+        type="button"
+        onClick={() => (hasProgress ? setConfirming(id) : remove())}
+        className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-muted hover:text-bad-ink cursor-pointer"
+        aria-label={label}
+      >
+        <Trash2 className="w-5 h-5" />
+      </button>
+    );
+
+  const list = tab === 'words' ? words : errors;
 
   return (
-    <div className="bg-surface rounded-3xl p-5 sm:p-6 border-2 border-line/30 shadow-xl space-y-4 max-w-4xl mx-auto text-ink">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-line/20 pb-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-ground flex items-center justify-center border border-line/40 overflow-hidden shrink-0">
-            <Mascot pose="reading" size={38} />
-          </div>
-          <div>
-            <span className="badge-leaf text-[10px]">Tana di Raccoonary</span>
-            <h2 className="text-xl sm:text-2xl font-black font-display text-ink">
-              La mia tana
-            </h2>
-          </div>
-        </div>
-        {onClose && (
+    <div className="pb-4">
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-ink/6" role="tablist">
+        {([
+          { id: 'words', label: `Parole, ${vocabItems.length}` },
+          { id: 'errors', label: `Errori, ${exerciseErrors.length}` },
+        ] as const).map((t) => (
           <button
-            onClick={onClose}
-            className="p-2 text-ink/60 hover:text-ink font-bold text-lg cursor-pointer"
-            title="Chiudi gestore tana"
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => {
+              setTab(t.id);
+              setShown(PAGE);
+              setConfirming(null);
+            }}
+            className={`h-11 rounded-xl font-bold cursor-pointer ${tab === t.id ? 'bg-surface shadow-card text-ink' : 'text-muted'}`}
           >
-            ✕
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="relative mt-3">
+        <Search className="w-5 h-5 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setShown(PAGE);
+          }}
+          placeholder={tab === 'words' ? 'Cerca una parola o un significato' : 'Cerca tra gli errori'}
+          aria-label="Cerca"
+          className="input-tana w-full h-12 text-base"
+          style={{ paddingLeft: '2.75rem', paddingRight: '2.75rem' }}
+        />
+        {query && (
+          <button type="button" onClick={() => setQuery('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-muted cursor-pointer" aria-label="Cancella la ricerca">
+            <X className="w-5 h-5" />
           </button>
         )}
       </div>
 
-      {/* Main Switch Tabs: Vocaboli vs Errori di Esercizio */}
-      <div className="flex bg-ground p-1 rounded-2xl border border-line/30 gap-1">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('vocab');
-            setSearchTerm('');
-          }}
-          className={`flex-1 py-2.5 px-3 rounded-xl font-display text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer ${
-            activeTab === 'vocab'
-              ? 'bg-moss text-on-moss shadow-xs'
-              : 'text-ink/65 hover:text-ink'
-          }`}
-        >
-          <span>📖 Vocabolario</span>
-          <span className="px-2 py-0.5 rounded-full bg-black/25 text-[11px] font-bold">
-            {vocabItems.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('errors');
-            setSearchTerm('');
-          }}
-          className={`flex-1 py-2.5 px-3 rounded-xl font-display text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer ${
-            activeTab === 'errors'
-              ? 'bg-primary text-white shadow-xs'
-              : 'text-ink/65 hover:text-ink'
-          }`}
-        >
-          <span>🎯 Errori Esercizio</span>
-          <span className="px-2 py-0.5 rounded-full bg-black/25 text-[11px] font-bold">
-            {exerciseErrors.length}
-          </span>
-        </button>
+      <div className="mt-3">
+        {tab === 'words'
+          ? chips<WordFilter>(
+              [
+                { id: 'all', label: 'Tutte' },
+                { id: 'due', label: 'Da ripassare' },
+                { id: 'weak', label: 'Ancora deboli' },
+                { id: 'translator', label: 'Dal traduttore' },
+                { id: 'reading', label: 'Dalle letture' },
+                { id: 'lessons', label: 'Da lezioni e scenari' },
+                { id: 'import', label: 'Aggiunte da te' },
+              ],
+              filter,
+              setFilter
+            )
+          : chips(
+              [
+                { id: 'all', label: 'Tutti' },
+                { id: 'grammatica', label: 'Grammatica' },
+                { id: 'lettura', label: 'Lettura' },
+                { id: 'test_livello', label: 'Test di livello' },
+              ],
+              errorType,
+              setErrorType
+            )}
       </div>
 
-      {/* Search and Category Filters */}
-      <div className="space-y-3">
-        <div className="relative">
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder={
-              activeTab === 'vocab'
-                ? 'Cerca parola o traduzione...'
-                : 'Cerca per domanda, argomento o risposta...'
-            }
-            className="w-full p-3.5 pl-10 rounded-2xl bg-ground border-2 border-line/30 text-sm font-medium text-ink placeholder-ink/40 focus:outline-none focus:border-primary"
-          />
-          <span className="absolute left-3.5 top-3.5 text-ink/40 text-sm">🔍</span>
-          {searchTerm && (
-            <button
-              onClick={() => setSearchTerm('')}
-              className="absolute right-3.5 top-3 text-ink/40 hover:text-ink font-bold"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-
-        {/* Filter Pills */}
-        {activeTab === 'vocab' ? (
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            {[
-              { id: 'all', label: 'Tutti' },
-              { id: 'import', label: 'Importati' },
-              { id: 'translator_search', label: 'Traduttore (ricerca)' },
-              { id: 'translator_lookup', label: 'Traduttore (parola)' },
-              { id: 'reading_word', label: 'Lettura (parola)' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setOriginFilter(f.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold font-display transition-all whitespace-nowrap cursor-pointer ${
-                  originFilter === f.id
-                    ? 'bg-moss text-on-moss shadow-xs'
-                    : 'bg-ground text-ink/70 hover:text-ink hover:bg-surface'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            {[
-              { id: 'all', label: 'Tutti i tipi' },
-              { id: 'grammatica', label: 'Grammatica' },
-              { id: 'test_livello', label: 'Test di Livello' },
-              { id: 'lettura', label: 'Lettura' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setErrorTypeFilter(f.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold font-display transition-all whitespace-nowrap cursor-pointer ${
-                  errorTypeFilter === f.id
-                    ? 'bg-primary text-white shadow-xs'
-                    : 'bg-ground text-ink/70 hover:text-ink hover:bg-surface'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* List Display */}
-      {activeTab === 'vocab' ? (
-        <div className="divide-y divide-line/15 max-h-[55vh] overflow-y-auto pr-1">
-          {filteredVocabItems.length === 0 ? (
-            <div className="py-12 text-center space-y-2">
-              <Mascot pose="thinking" size={70} />
-              <p className="text-sm font-semibold text-ink/70 font-display">
-                Nessun vocabolo trovato con questi filtri.
-              </p>
-            </div>
-          ) : (
-            filteredVocabItems.map((item) => (
-              <div
-                key={item.id}
-                className="py-3 px-2 flex items-center justify-between gap-3 hover:bg-ground/60 rounded-xl transition-all"
-              >
-                <div className="space-y-1 flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-ink font-display text-base">
-                      {item.term}
-                    </span>
-                    <span className="text-moss-ink text-sm font-bold">
-                      ➔ {item.translation}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap text-xs">
-                    <span className="bg-reward/20 text-reward-ink font-black px-2 py-0.5 rounded-md text-[11px] border border-reward/30">
-                      Box {item.box}
-                    </span>
-                    <span
-                      className={`border px-2 py-0.5 rounded-md text-[11px] font-semibold ${getOriginColor(
-                        item.origin
-                      )}`}
-                    >
-                      {getOriginLabel(item.origin)}
-                    </span>
-                    {item.formeVerbali && item.formeVerbali.presente && (
-                      <span className="bg-moss/20 text-moss-ink font-bold px-2 py-0.5 rounded-md text-[11px] border border-line/30" title={`Presente: ${item.formeVerbali.presente} | Passato: ${item.formeVerbali.passato} | Participio: ${item.formeVerbali.participio}`}>
-                        ⚡ {item.formeVerbali.presente} / {item.formeVerbali.passato} / {item.formeVerbali.participio}
-                      </span>
-                    )}
-                    {item.exampleSource && (
-                      <span className="text-ink/50 truncate max-w-xs text-[11px] italic">
-                        "{item.exampleSource}"
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => handleDeleteVocabClick(item)}
-                  className="p-2.5 text-ink/40 hover:text-bad-ink hover:bg-bad-soft/30 rounded-xl transition-all cursor-pointer shrink-0"
-                  title="Elimina parola dalla tana"
-                >
-                  🗑
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-      ) : (
-        <div className="divide-y divide-line/15 max-h-[55vh] overflow-y-auto pr-1">
-          {filteredExerciseErrors.length === 0 ? (
-            <div className="py-12 text-center space-y-2">
-              <Mascot pose="happy" size={70} />
-              <p className="text-sm font-semibold text-ink/70 font-display">
-                Nessun errore di esercizio registrato! Ottimo lavoro!
-              </p>
-            </div>
-          ) : (
-            filteredExerciseErrors.map((err) => (
-              <div
-                key={err.id}
-                className="py-3.5 px-3 flex items-start justify-between gap-3 hover:bg-ground/60 rounded-xl transition-all"
-              >
-                <div className="space-y-1.5 flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span
-                      className={`border px-2 py-0.5 rounded-md text-[11px] font-black uppercase font-display ${getErrorTypeColor(
-                        err.tipo
-                      )}`}
-                    >
-                      {getErrorTypeLabel(err.tipo)}
-                    </span>
-                    <span className="text-xs font-bold text-moss-ink bg-moss/15 px-2 py-0.5 rounded-md">
-                      {err.argomentoRiferimento}
-                    </span>
-                    <span className="bg-reward/20 text-reward-ink font-black px-2 py-0.5 rounded-md text-[11px] border border-reward/30">
-                      Box {err.box}
-                    </span>
-                  </div>
-
-                  <p className="font-bold text-ink font-display text-sm leading-relaxed">
-                    {err.domanda}
+      {list.length === 0 ? (
+        <p className="text-muted text-center py-12 px-4">
+          {tab === 'words'
+            ? vocabItems.length
+              ? 'Nessuna parola con questi criteri.'
+              : 'La tana è vuota. Le parole che salvi dal traduttore, dalle letture e dalle lezioni arrivano qui.'
+            : exerciseErrors.length
+            ? 'Nessun errore con questi criteri.'
+            : 'Nessun errore da ripassare. Quando sbagli un esercizio lo ritrovi qui e nel Ripasso.'}
+        </p>
+      ) : tab === 'words' ? (
+        <ul className="mt-4 bg-surface rounded-[20px] border border-edge shadow-card divide-y divide-edge overflow-hidden">
+          {words.slice(0, shown).map((item) => {
+            const view = viewOf(item, nativeLang);
+            const foreignLang = item.sourceLang === nativeLang ? item.targetLang : item.sourceLang;
+            return (
+              <li key={item.id} className="flex items-center gap-2 pl-4 pr-2 py-3">
+                <div className="flex-1 min-w-0">
+                  <p className="font-word text-lg font-semibold leading-tight break-words" lang={foreignLang}>
+                    {view.foreign}
                   </p>
-
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-moss-ink font-bold">Risposta corretta:</span>
-                    <span className="text-primary font-black font-display bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
-                      {err.rispostaCorretta}
-                    </span>
-                  </div>
-
-                  {err.spiegazione && (
-                    <p className="text-[11px] text-ink/70 italic bg-ground p-2 rounded-lg border border-line/20">
-                      💡 {err.spiegazione}
-                    </p>
-                  )}
+                  <p className="leading-snug break-words">{view.native}</p>
+                  <p className="text-xs text-muted mt-1">
+                    <Boxes box={item.box} /> <span className="ml-1">{nextReview(item.nextReviewAt)}</span>
+                    {ORIGIN_LABEL[item.origin] && <span>, {ORIGIN_LABEL[item.origin]!.toLowerCase()}</span>}
+                  </p>
                 </div>
-
-                {onDeleteExerciseError && (
+                {speechOk && confirming !== item.id && (
                   <button
-                    onClick={() => handleDeleteErrorClick(err)}
-                    className="p-2.5 text-ink/40 hover:text-bad-ink hover:bg-bad-soft/30 rounded-xl transition-all cursor-pointer shrink-0 mt-1"
-                    title="Elimina errore"
+                    type="button"
+                    onClick={() => speak(view.foreign, foreignLang)}
+                    className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-primary cursor-pointer"
+                    aria-label={`Ascolta ${view.foreign}`}
                   >
-                    🗑
+                    <Volume2 className="w-5 h-5" />
                   </button>
                 )}
+                {removeRow(item.id, item.box > 1 || Boolean(item.lastReviewedAt), () => onDeleteItem(item.id), `Elimina ${view.foreign}`)}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <ul className="mt-4 bg-surface rounded-[20px] border border-edge shadow-card divide-y divide-edge overflow-hidden">
+          {errors.slice(0, shown).map((err) => (
+            <li key={err.id} className="flex items-start gap-2 pl-4 pr-2 py-3">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-muted leading-snug line-clamp-3">{err.domanda}</p>
+                <p className="font-word text-lg font-semibold leading-snug mt-0.5 break-words">{err.rispostaCorretta}</p>
+                <p className="text-xs text-muted mt-1">
+                  <Boxes box={err.box} /> <span className="ml-1">{nextReview(err.nextReviewAt)}</span>, {(ERROR_LABEL[err.tipo] || err.tipo).toLowerCase()}
+                  {err.argomentoRiferimento ? `: ${err.argomentoRiferimento}` : ''}
+                </p>
               </div>
-            ))
-          )}
-        </div>
+              {onDeleteExerciseError && removeRow(err.id, err.box > 1 || Boolean(err.lastReviewedAt), () => onDeleteExerciseError(err.id), 'Elimina questo errore')}
+            </li>
+          ))}
+        </ul>
       )}
 
-      {/* Confirmation Modal for Vocab Items */}
-      {itemToDelete && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-surface rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-bad/60 shadow-2xl animate-in fade-in zoom-in-95 text-ink">
-            <Mascot pose="thinking" size={90} />
-            <h3 className="text-lg font-bold font-display text-ink">
-              Rimuovere "{itemToDelete.term}"?
-            </h3>
-            <p className="text-xs text-ink/80 leading-relaxed">
-              Questa parola è attualmente nel <strong className="text-primary">Box {itemToDelete.box}</strong> ed ha già uno storico di ripasso. Eliminandola, perderai i progressi fatti finora su questo termine.
-            </p>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setItemToDelete(null)}
-                className="flex-1 py-3 rounded-2xl bg-ground hover:bg-surface text-ink font-bold text-xs cursor-pointer border border-line/30"
-              >
-                Annulla
-              </button>
-              <button
-                onClick={confirmDeleteVocab}
-                className="flex-1 py-3 rounded-2xl bg-bad hover:bg-bad text-white font-bold text-xs cursor-pointer"
-              >
-                Sì, elimina
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Confirmation Modal for Exercise Error Items */}
-      {errorToDelete && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-surface rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-bad/60 shadow-2xl animate-in fade-in zoom-in-95 text-ink">
-            <Mascot pose="thinking" size={90} />
-            <h3 className="text-lg font-bold font-display text-ink">
-              Rimuovere questo esercizio?
-            </h3>
-            <p className="text-xs text-ink/80 leading-relaxed">
-              Questo esercizio è attualmente nel <strong className="text-primary">Box {errorToDelete.box}</strong>. Eliminandolo, non ti verrà più riproposto nel ripasso Leitner.
-            </p>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setErrorToDelete(null)}
-                className="flex-1 py-3 rounded-2xl bg-ground hover:bg-surface text-ink font-bold text-xs cursor-pointer border border-line/30"
-              >
-                Annulla
-              </button>
-              <button
-                onClick={confirmDeleteError}
-                className="flex-1 py-3 rounded-2xl bg-bad hover:bg-bad text-white font-bold text-xs cursor-pointer"
-              >
-                Sì, elimina
-              </button>
-            </div>
-          </div>
-        </div>
+      {list.length > shown && (
+        <button type="button" onClick={() => setShown(shown + PAGE)} className="btn-secondary w-full text-base mt-4">
+          Mostra altre {Math.min(PAGE, list.length - shown)}
+        </button>
       )}
     </div>
   );

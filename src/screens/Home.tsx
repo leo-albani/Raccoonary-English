@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Sheet } from '../ui/Sheet';
 import {
   BookOpenText,
   ChevronDown,
@@ -548,9 +549,8 @@ export const Home: React.FC<HomeProps> = ({
 
       {/* Tana Manager Modal */}
       {showTanaManagerModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 animate-fade-in">
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-            <TanaManager
+        <Sheet title="Le tue parole" full onClose={() => setShowTanaManagerModal(false)}>
+          <TanaManager
               vocabItems={vocabItems}
               exerciseErrors={exerciseErrors}
               onDeleteItem={(id) => {
@@ -559,10 +559,8 @@ export const Home: React.FC<HomeProps> = ({
               onDeleteExerciseError={(id) => {
                 if (onDeleteExerciseError) onDeleteExerciseError(id);
               }}
-              onClose={() => setShowTanaManagerModal(false)}
             />
-          </div>
-        </div>
+        </Sheet>
       )}
     </div>
   );

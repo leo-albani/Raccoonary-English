@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Sheet } from '../ui/Sheet';
 import { Check, Ear, Flame, List, Turtle, Volume2, X } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
 import { ExerciseError, UserProfile, VocabItem } from '../types';
@@ -526,17 +527,14 @@ export const Memorization: React.FC<MemorizationProps> = ({
         </div>
 
         {showTana && (
-          <div className="fixed inset-0 z-50 bg-black/60 p-3 overflow-y-auto flex items-start justify-center animate-fade-in">
-            <div className="w-full max-w-3xl my-auto">
-              <TanaManager
+          <Sheet title="Le tue parole" full onClose={() => setShowTana(false)}>
+            <TanaManager
                 vocabItems={vocabItems}
                 exerciseErrors={exerciseErrors}
                 onDeleteItem={onDeleteItem}
                 onDeleteExerciseError={onDeleteExerciseError}
-                onClose={() => setShowTana(false)}
               />
-            </div>
-          </div>
+          </Sheet>
         )}
       </div>
     );

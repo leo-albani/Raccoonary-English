@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Sheet } from '../ui/Sheet';
 import { List } from 'lucide-react';
 import { Translator } from '../components/Translator';
 import { TanaManager } from '../components/TanaManager';
@@ -74,9 +75,8 @@ export const TranslatorScreen: React.FC<TranslatorScreenProps> = ({
 
       {/* Tana Manager Modal */}
       {showTanaManagerModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 animate-fade-in">
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-            <TanaManager
+        <Sheet title="Le tue parole" full onClose={() => setShowTanaManagerModal(false)}>
+          <TanaManager
               vocabItems={vocabItems}
               exerciseErrors={exerciseErrors}
               onDeleteItem={(id) => {
@@ -85,10 +85,8 @@ export const TranslatorScreen: React.FC<TranslatorScreenProps> = ({
               onDeleteExerciseError={(id) => {
                 if (onDeleteExerciseError) onDeleteExerciseError(id);
               }}
-              onClose={() => setShowTanaManagerModal(false)}
             />
-          </div>
-        </div>
+        </Sheet>
       )}
     </div>
   );
