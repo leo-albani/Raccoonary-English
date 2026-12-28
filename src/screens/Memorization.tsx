@@ -6,7 +6,7 @@ import { evaluateUserAnswer } from '../services/gemini';
 import { calculateNextReview, LEITNER_DELAYS, repeatSameBox } from '../services/leitner';
 import { fetchConfusables, Confusable } from '../services/reviewApi';
 import { canSpeak, speak, stopSpeaking } from '../services/speech';
-import { playSound } from '../services/sound';
+import { canListenNow, pauseListening, playSound } from '../services/sound';
 import { haptic } from '../services/haptics';
 import { Confetti, CountUp } from '../ui/Confetti';
 import { TanaManager } from '../components/TanaManager';
@@ -134,7 +134,7 @@ export const Memorization: React.FC<MemorizationProps> = ({
         tana: vocabItems.map((v) => viewOf(v, nativeLang)),
         rng: Math.random,
         usedCounts: usedOptions.current,
-        canSpeak: speechOk,
+        canSpeak: speechOk && canListenNow(),
         useBank: targetLang === 'en' && nativeLang === 'it',
         nativeName,
         foreignName,
@@ -170,7 +170,7 @@ export const Memorization: React.FC<MemorizationProps> = ({
       mode,
       size,
       now: Date.now(),
-      ctx: { rng: Math.random, canSpeak: speechOk, nativeLang },
+      ctx: { rng: Math.random, canSpeak: speechOk && canListenNow(), nativeLang },
     });
     if (!cards.length) return;
     playSound('review');
@@ -738,6 +738,7 @@ export const Memorization: React.FC<MemorizationProps> = ({
         {/* Prompt */}
         <div className="mt-3">
           {exercise.kind === 'listen_type' ? (
+            <div>
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -755,6 +756,21 @@ export const Memorization: React.FC<MemorizationProps> = ({
                 <Turtle className="w-5 h-5" />
                 Lento
               </button>
+            </div>
+            {!locked && (
+              <button
+                type="button"
+                onClick={() => {
+                  // No listening for a quarter of an hour: this card comes back as a written one.
+                  stopSpeaking();
+                  pauseListening(15);
+                  showCard(queue, index);
+                }}
+                className="mt-3 h-10 text-sm font-bold text-muted underline underline-offset-4 cursor-pointer"
+              >
+                Non posso ascoltare ora
+              </button>
+            )}
             </div>
           ) : exercise.sentence ? (
             <div>

@@ -5,7 +5,7 @@ import { TanaManager } from '../components/TanaManager';
 import { auth, isUserAdmin } from '../services/firebase';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { INTEREST_OPTIONS, INTEREST_ICONS } from '../data/interests';
-import { isSoundEnabled, setSoundEnabled } from '../services/sound';
+import { playSound, isHapticsEnabled, isListeningEnabled, isSoundEnabled, setHapticsEnabled, setListeningEnabled, setSoundEnabled } from '../services/sound';
 import { getThemeChoice, setThemeChoice, ThemeChoice } from '../services/theme';
 import { getTranslation } from '../i18n/translations';
 import {
@@ -68,11 +68,14 @@ export const Settings: React.FC<SettingsProps> = ({
   const [interessi, setInteressi] = useState<string[]>(user.interessi || []);
   const [isAccountSaved, setIsAccountSaved] = useState(false);
   const [soundActive, setSoundActive] = useState<boolean>(isSoundEnabled());
+  const [hapticsActive, setHapticsActive] = useState<boolean>(isHapticsEnabled());
+  const [listeningActive, setListeningActive] = useState<boolean>(isListeningEnabled());
   const [themeChoice, setThemeChoiceState] = useState<ThemeChoice>(getThemeChoice());
 
   const handleToggleSound = (enabled: boolean) => {
     setSoundActive(enabled);
     setSoundEnabled(enabled);
+    if (enabled) playSound('correct');
   };
 
   const toggleInterest = (interest: string) => {
@@ -471,30 +474,57 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
         </div>
 
-        {/* Sound Effects Toggle */}
-        <div className="border-t border-line/25 pt-4 flex items-center justify-between">
-          <div>
-            <div className="text-xs font-extrabold text-ink flex items-center gap-1.5">
-              <span>🔊</span>
-              <span>{tr('settings.soundEffectsTitle')}</span>
-            </div>
-            <p className="text-[11px] text-ink/70 font-medium mt-0.5">
-              {tr('settings.soundEffectsSub')}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => handleToggleSound(!soundActive)}
-            className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-              soundActive ? 'bg-primary' : 'bg-ground'
-            }`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                soundActive ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
+        {/* Sounds, vibration, listening */}
+        <div className="border-t border-line/25 pt-4">
+          <div className="text-xs font-extrabold text-ink">Suoni e vibrazione</div>
+          <ul className="mt-1 divide-y divide-line/20">
+            {([
+              {
+                id: 'sound',
+                label: 'Effetti sonori',
+                hint: 'I suoni di risposta giusta, sbagliata e fine sessione. Seguono il volume dei contenuti multimediali, non la suoneria.',
+                on: soundActive,
+                toggle: () => handleToggleSound(!soundActive),
+              },
+              {
+                id: 'haptics',
+                label: 'Vibrazione',
+                hint: 'Un piccolo colpo quando rispondi.',
+                on: hapticsActive,
+                toggle: () => {
+                  setHapticsEnabled(!hapticsActive);
+                  setHapticsActive(!hapticsActive);
+                },
+              },
+              {
+                id: 'listening',
+                label: 'Esercizi di ascolto',
+                hint: 'I dettati del ripasso, che leggono la parola ad alta voce.',
+                on: listeningActive,
+                toggle: () => {
+                  setListeningEnabled(!listeningActive);
+                  setListeningActive(!listeningActive);
+                },
+              },
+            ] as const).map((row) => (
+              <li key={row.id} className="flex items-center justify-between gap-4 py-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-ink">{row.label}</div>
+                  <p className="text-xs text-muted leading-snug mt-0.5">{row.hint}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={row.on}
+                  aria-label={row.label}
+                  onClick={row.toggle}
+                  className={`relative shrink-0 w-12 h-7 rounded-full p-0.5 cursor-pointer transition-colors ${row.on ? 'bg-primary' : 'bg-ink/20'}`}
+                >
+                  <span className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${row.on ? 'translate-x-5' : ''}`} />
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
 
         {/* Theme */}

@@ -1,7 +1,7 @@
 /** Short vibrations that make answers feel physical (Android; silently ignored elsewhere). */
 function buzz(pattern: number | number[]): void {
   try {
-    if (localStorage.getItem('raccoonary_sound_enabled') === 'false') return;
+    if (localStorage.getItem('raccoonary_haptics') === 'false') return;
     navigator.vibrate?.(pattern);
   } catch {
     /* not supported */

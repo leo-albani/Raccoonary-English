@@ -3,7 +3,7 @@ import { Lightbulb, Mic, Play, RotateCcw, Square, Turtle, Volume2, X } from 'luc
 import { Mascot } from '../mascot/Mascot';
 import { UserProfile, VocabItem } from '../types';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
-import { playSound } from '../services/sound';
+import { playSound, setAudioSession } from '../services/sound';
 import { assessPronunciation, fetchPronunciationPack, PronunciationAssessment, PronunciationInfo } from '../services/reviewApi';
 import { canRecord, canSpeak, prepareRecording, speak, stopSpeaking } from '../services/speech';
 import { viewOf } from '../engine/distractors';
@@ -217,6 +217,7 @@ export const Pronunciation: React.FC<PronunciationProps> = ({
     resetAttempt();
     const attempt = attemptRef.current;
     try {
+      setAudioSession('auto');
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
       });

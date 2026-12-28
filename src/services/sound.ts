@@ -20,25 +20,92 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
-export function isSoundEnabled(): boolean {
+const KEY_SOUND = 'raccoonary_sound_enabled';
+const KEY_HAPTICS = 'raccoonary_haptics';
+const KEY_LISTENING = 'raccoonary_listening';
+const KEY_LISTENING_PAUSE = 'raccoonary_listening_paused_until';
+
+function read(key: string): string | null {
   try {
-    const saved = localStorage.getItem('raccoonary_sound_enabled');
-    return saved !== 'false'; // default enabled
+    return localStorage.getItem(key);
   } catch {
-    return true;
+    return null;
+  }
+}
+function write(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode */
   }
 }
 
-export function setSoundEnabled(enabled: boolean): void {
+function isAppleMobile(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/**
+ * iPhone and iPad: play the effects as "ambient" sound, which the silent switch mutes and which does not stop the
+ * music already playing. (Recording needs the default session back: see `setAudioSession('auto')`.)
+ */
+export function setAudioSession(type: 'ambient' | 'auto'): void {
   try {
-    localStorage.setItem('raccoonary_sound_enabled', enabled ? 'true' : 'false');
-  } catch {}
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== type) session.type = type;
+  } catch {
+    /* not supported */
+  }
+}
+
+/**
+ * Sound effects. A web app cannot see whether an Android phone is on silent (silent mode mutes the ringer, not the
+ * media volume the effects use), so there the effects stay off until the learner turns them on. On iPhone the silent
+ * switch does mute them, so they start on.
+ */
+export function isSoundEnabled(): boolean {
+  const saved = read(KEY_SOUND);
+  if (saved === 'true') return true;
+  if (saved === 'false') return false;
+  return isAppleMobile();
+}
+
+export function setSoundEnabled(enabled: boolean): void {
+  write(KEY_SOUND, enabled ? 'true' : 'false');
+}
+
+export function isHapticsEnabled(): boolean {
+  return read(KEY_HAPTICS) !== 'false';
+}
+
+export function setHapticsEnabled(enabled: boolean): void {
+  write(KEY_HAPTICS, enabled ? 'true' : 'false');
+}
+
+/** Exercises that can only be done by listening (dictation). */
+export function isListeningEnabled(): boolean {
+  return read(KEY_LISTENING) !== 'false';
+}
+
+export function setListeningEnabled(enabled: boolean): void {
+  write(KEY_LISTENING, enabled ? 'true' : 'false');
+  if (enabled) write(KEY_LISTENING_PAUSE, '0');
+}
+
+/** "I can't listen right now": no listening exercises for a while. */
+export function pauseListening(minutes = 15): void {
+  write(KEY_LISTENING_PAUSE, String(Date.now() + minutes * 60000));
+}
+
+export function canListenNow(): boolean {
+  return isListeningEnabled() && Date.now() > Number(read(KEY_LISTENING_PAUSE) || 0);
 }
 
 export type SoundEffect = 'correct' | 'review' | 'sessionComplete' | 'acorn' | 'levelAchieved';
 
 export function playSound(effect: SoundEffect): void {
   if (!isSoundEnabled()) return;
+  setAudioSession('ambient');
   const ctx = getAudioContext();
   if (!ctx) return;
 
