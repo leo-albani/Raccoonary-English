@@ -6,7 +6,6 @@ import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { INTEREST_OPTIONS, INTEREST_ICONS } from '../data/interests';
 import { createUserAccountAndProfile, checkUserHasLegacyData } from '../services/firebase';
 import { Gender, RaccoonPose } from '../types';
-import { AmbientForestBackground } from '../components/AmbientForestBackground';
 
 interface ProfileSetupProps {
   userId: string;

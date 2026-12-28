@@ -3,7 +3,7 @@ import { BookOpenText, Check, Flag, Flame, GraduationCap, Nut, RotateCcw, Trophy
 import { Mascot } from '../mascot/Mascot';
 import { UserProfile, CEFRLevel, GrammarTopicProgress, VocabItem, LessonPath, LessonItem, GrammarTopic, ExerciseError } from '../types';
 import { GRAMMAR_SYLLABUS } from '../data/grammarSyllabus';
-import { NavTab } from '../components/Navigation';
+import type { NavTab } from '../components/BottomNav';
 import { LessonRunner } from '../components/pathway/LessonRunner';
 import { prepareOnPath } from '../services/ahead';
 import { CheckpointModal } from '../components/pathway/CheckpointModal';

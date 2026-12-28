@@ -1,6 +1,17 @@
 import React from 'react';
 import { House, Layers, Compass, Languages, UserRound } from 'lucide-react';
-import type { NavTab } from './Navigation';
+
+export type NavTab =
+  | 'home'
+  | 'translator'
+  | 'settings'
+  | 'memorize'
+  | 'grammar'
+  | 'pronunciation'
+  | 'reading'
+  | 'scenarios'
+  | 'import'
+  | 'pathway';
 
 interface BottomNavProps {
   currentTab: NavTab;

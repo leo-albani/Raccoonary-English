@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Mascot } from '../mascot/Mascot';
 import { loginWithGoogle, FirebaseAuthError } from '../services/firebase';
 import { getTranslation } from '../i18n/translations';
-import { AmbientForestBackground } from '../components/AmbientForestBackground';
 
 interface LoginProps {
   onLoginSuccess?: (warningMsg?: string) => void;

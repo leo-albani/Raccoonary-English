@@ -15,7 +15,7 @@ import { Mascot } from '../mascot/Mascot';
 import { UserProfile, VocabItem, SharedLanguagePairContent, CEFRLevel, GrammarTopicProgress, ExerciseError } from '../types';
 import { TARGET_LANGUAGES } from '../data/languages';
 import { GRAMMAR_SYLLABUS } from '../data/grammarSyllabus';
-import { NavTab } from '../components/Navigation';
+import type { NavTab } from '../components/BottomNav';
 import { TanaManager } from '../components/TanaManager';
 import { TailBoxes } from '../ui/TailRings';
 import { useStats } from '../services/stats';

@@ -52,18 +52,49 @@ Registrazione convertita in WAV 16 kHz (`src/services/speech.ts`) e mandata a `/
 - Prompt riscritti: domande di lettura di tipo diverso con opzioni che ingannano chi ha letto in fretta; esercizi di scenario solo di tipi correggibili sul telefono; dialogo di 8-12 battute una per riga.
 - **Icona**: il procione guida col dizionario, generata con Higgsfield (2 crediti), servita dall'app (`public/icons`, versione `maskable` con il soggetto nella zona sicura).
 
+## Suoni (su `main`)
+
+- Una web app non vede il silenzioso di Android (spegne la suoneria, non il volume multimediale): lì gli effetti partono spenti. Su iPhone la sessione audio è `ambient`, quindi il tasto silenzioso li spegne e non interrompono la musica.
+- Tre interruttori separati in Profilo: effetti, vibrazione, esercizi di ascolto (`services/sound.ts`). «Non posso ascoltare ora» sui dettati li sospende per 15 minuti.
+
+## Niente attese (su `main`)
+
+- **Risposte a pezzi** (`api/index.ts`, `services/live.ts`): con l'intestazione `x-stream: 1` il server legge la risposta del modello mentre viene scritta (`JsonParts`) e manda ogni pezzo finito (parola, paragrafo, esercizio) come riga JSON; alla fine manda la risposta solita. I gestori non cambiano: è il client AI a notare lo stream aperto. Senza intestazione tutto resta com'era.
+- **Contenuti che si riempiono** (`Live`, `useLive`, `ui/useGrowing.ts`): letture, scenari, grammatica, lezioni, checkpoint partono dal primo pezzo; gli esercizi già a schermo non si rimescolano.
+- **Scorta** (`stock` in `services/live.ts`, `services/content.ts`, `services/ahead.ts`): contenuti preparati in anticipo e tenuti sul dispositivo (24 voci, 21 giorni). Si prepara: la prossima tappa del Percorso all'apertura e dopo ogni lezione, la lettura per la scelta corrente e un'altra dopo ogni lettura, il prossimo giro di esercizi di grammatica, il prossimo argomento non superato.
+- **Regola di grammatica** scritta una volta per argomento (`notes`): dalla seconda visita si generano solo gli esercizi.
+- **Richieste più leggere**: `thinkingLevel` LOW ovunque (MINIMAL per traduzione, spiegazione parola, divisione frase; 3.7 Flash non accetta MINIMAL), con ripetizione senza l'opzione se il modello la rifiuta. Funzione Vercel a Francoforte (`fra1`).
+- **Ripasso**: parte subito; i trabocchetti AI si chiedono all'apertura della schermata e restano sulla parola.
+- **Attese residue**: `ui/Waiting.tsx`, una parola della tana da girare.
+- Tempi reali nei log delle funzioni: `[tempo] /percorso 200 3.2s` e `[tempo] primo pezzo 0.9s, tutto 4.1s`.
+
+## Schermate rifatte nella fase 3 (su `main`)
+
+- Profilo (righe raggruppate, pannelli dal basso `ui/Sheet.tsx`), elenco parole (`TanaManager`), «Aggiungi parole» (le liste scritte a mano si leggono senza AI: `services/simpleList.ts`), test di livello, accesso, benvenuto, creazione profilo, nuova presentazione sui cinque tab (`components/Tutorial.tsx`).
+- Gli ospiti restano dentro tra un'apertura e l'altra.
+
+## Parte di gioco (su `main`)
+
+- `services/stats.ts`: risposte, giuste, parole e sessioni giorno per giorno (dispositivo + profilo Firestore). Obiettivo del giorno 10/20/40 risposte.
+- Oggi: anello dell'obiettivo e striscia della settimana; avviso quando si raggiunge un traguardo. Banner in alto al raggiungimento dell'obiettivo.
+- `screens/Progress.tsx`: settimana, totali, scatole, traguardi (`services/milestones.ts`).
+- Pronuncia: «Coppie», allenamento dell'orecchio su 32 coppie minime difficili per gli italiani (`data/minimalPairs.ts`).
+
+## Tecnica (su `main`)
+
+- Schermate secondarie caricate a richiesta e scaricate in sottofondo all'avvio; React e Firebase in file separati. Primo scaricamento da 465 a 305 KB compressi.
+- Via `Navigation`, `GuidedTour`, `AmbientForestBackground`. 17 test.
+
 ## Piano
 
-1. ~~Lezioni del Percorso, checkpoint, mini test~~ fatto.
-2. ~~Letture e Scenari a tutto schermo, con ascolto dei dialoghi~~ fatto.
-3. **Niente attese** (studio + realizzazione). Oggi ogni contenuto è una sola richiesta grande, senza streaming, senza cache e senza niente preparato in anticipo: finché non arriva tutto, l'utente guarda il procione. Da studiare e misurare (i tempi reali sono ora nei log delle funzioni, righe `[tempo]`):
-   - *Partire subito*: il primo esercizio lo costruisce il motore locale dalle parole della tana, mentre l'AI lavora; richieste spezzate (prima 1-2 esercizi, poi il resto) o risposta in streaming, mostrando ogni esercizio appena è completo.
-   - *Preparare prima*: mentre l'utente fa un esercizio si genera il successivo; alla fine di una lezione si prepara già la prossima tappa del Percorso; all'apertura dell'app si preparano ripasso del giorno e prossima lezione.
-   - *Non rifare*: scorta di contenuti già pronti per livello e argomento (Firestore, condivisa tra utenti) da cui pescare all'istante e che si riempie in sottofondo; cache sul dispositivo; teoria di grammatica salvata una volta per argomento.
-   - *Richieste più leggere*: «thinking» del modello spento o al minimo dove non serve, modello più rapido per i compiti semplici, schema di risposta, limite di token, prompt più corti, richieste in parallelo invece che in fila.
-   - *Attesa che non pesa*: quando proprio si aspetta, schermata con qualcosa da fare (ripasso lampo di 2-3 parole) invece della rotellina.
-   - Obiettivo: primo esercizio sullo schermo entro 1-2 secondi ovunque, mai più di 5.
-4. Profilo, lista parole, «Aggiungi parole», test di livello, accesso, nuovo tutorial.
-5. Parte di gioco: obiettivo del giorno, serie, traguardi, statistiche; coppie minime nella pronuncia.
-6. Procione animato (in attesa del giudizio sulla clip di prova; 3 clip = 105 crediti) e set di pose coerente con l'icona.
-7. Tecnica: bundle a pezzi, codice morto, altri test.
+1. ~~Suoni~~ fatto.
+2. ~~Niente attese~~ fatto; restano da leggere i tempi reali con Gemini.
+3. ~~Profilo, parole, aggiunta parole, test di livello, accesso, tutorial~~ fatto.
+4. ~~Obiettivo del giorno, traguardi, statistiche, coppie minime~~ fatto.
+5. Procione animato: in attesa del giudizio sulla clip di prova e della decisione sui crediti (3 clip = 105).
+6. ~~Bundle a pezzi, codice morto, test~~ fatto. Resta Firebase (723 KB) nel primo scaricamento.
+
+Ancora aperto:
+- I testi delle schermate rifatte sono in italiano fisso: la lingua dell'app scelta in Profilo vale solo per le parti vecchie.
+- La serie di giorni conta le aperture dell'app, non lo studio (regola originale, non toccata).
+- Traduttore: solo la parte alta è stata rifatta.

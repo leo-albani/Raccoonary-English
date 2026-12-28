@@ -223,3 +223,39 @@ test('JsonParts: an array at the root, and an answer cut short', () => {
   const cut = JSON.stringify({ items: [{ a: 1 }, { a: 2 }, { a: 3 }] }).slice(0, 28);
   assert.deepEqual(feed(cut, 4), [{ k: 'items', i: 0, v: { a: 1 } }, { k: 'items', i: 1, v: { a: 2 } }]);
 });
+
+// ---------------------------------------------------------------- lists pasted by hand, milestones
+import { parseSimpleList } from '../services/simpleList';
+import { ladders } from '../services/milestones';
+
+test('parseSimpleList: one entry per line with any common separator', () => {
+  const rows = parseSimpleList('to rely on = fare affidamento su\nthorough, accurato\nto book; prenotare\nbill\tconto\nstarter - antipasto');
+  assert.deepEqual(rows.map((r) => [r.term, r.translation]), [
+    ['to rely on', 'fare affidamento su'],
+    ['thorough', 'accurato'],
+    ['to book', 'prenotare'],
+    ['bill', 'conto'],
+    ['starter', 'antipasto'],
+  ]);
+  // A file with a header row and free prose are left to the other readers.
+  assert.equal(parseSimpleList('term,translation\nbill,conto').length, 0);
+  assert.equal(parseSimpleList('Yesterday I went to the market and bought some apples.\nThen I walked home.').length, 0);
+});
+
+test('ladders: reached steps, next step and progress towards it', () => {
+  const word = (box: number) => ({ box }) as any;
+  const views = ladders({
+    user: { streakCount: 9, totalAcorns: 120 } as any,
+    vocab: [...Array(30)].map((_, i) => word(i < 6 ? 5 : 1)),
+    grammar: { a: { passed: true } as any, b: { passed: false } as any },
+    stats: { totals: { right: 0, goalDays: 0 } } as any,
+  });
+  const by = Object.fromEntries(views.map((v) => [v.id, v]));
+  assert.deepEqual(by.words.reached, [10]);
+  assert.equal(by.words.next, 50);
+  assert.equal(by.words.progress, 0.5);
+  assert.deepEqual(by.streak.reached, [3, 7]);
+  assert.equal(by.safe.value, 6);
+  assert.equal(by.grammar.value, 1);
+  assert.equal(by.right.next, 50);
+});

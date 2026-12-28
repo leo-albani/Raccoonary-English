@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { UserProfile, VocabItem, ExerciseError, GrammarTopicProgress, SharedLanguagePairContent } from './types';
 import {
   auth,
@@ -36,32 +36,59 @@ import { Mascot } from './mascot/Mascot';
 import { onAuthStateChanged } from 'firebase/auth';
 
 // Screens
-import { Login } from './screens/Login';
-import { ProfileSetup } from './screens/ProfileSetup';
-import { Onboarding } from './screens/Onboarding';
 import { Home } from './screens/Home';
 import { Memorization } from './screens/Memorization';
-import { Grammar } from './screens/Grammar';
-import { Reading } from './screens/Reading';
-import { Scenarios } from './screens/Scenarios';
-import { Import } from './screens/Import';
-import { Settings } from './screens/Settings';
-import { LevelTest } from './screens/LevelTest';
-import { Pronunciation } from './screens/Pronunciation';
-import { TranslatorScreen } from './screens/TranslatorScreen';
-import { PathwayScreen } from './screens/PathwayScreen';
 import { prepareAtStart } from './services/ahead';
 import { setWaitWords } from './ui/Waiting';
 import { Tutorial } from './components/Tutorial';
 import { recordSession, recordWord, setStatsScope } from './services/stats';
-import { Progress } from './screens/Progress';
 import { GoalToast } from './components/GoalToast';
 import { Sheet } from './ui/Sheet';
-import type { NavTab } from './components/Navigation';
+import type { NavTab } from './components/BottomNav';
+
+// Only Oggi and Ripasso travel with the first download; every other screen comes when it is first needed
+// (and is fetched in the background right after the app opens, so it is there before the first tap).
+const screens = {
+  Login: () => import('./screens/Login'),
+  ProfileSetup: () => import('./screens/ProfileSetup'),
+  Onboarding: () => import('./screens/Onboarding'),
+  Grammar: () => import('./screens/Grammar'),
+  Reading: () => import('./screens/Reading'),
+  Scenarios: () => import('./screens/Scenarios'),
+  Import: () => import('./screens/Import'),
+  Settings: () => import('./screens/Settings'),
+  LevelTest: () => import('./screens/LevelTest'),
+  Pronunciation: () => import('./screens/Pronunciation'),
+  TranslatorScreen: () => import('./screens/TranslatorScreen'),
+  PathwayScreen: () => import('./screens/PathwayScreen'),
+  Progress: () => import('./screens/Progress'),
+};
+const Login = lazy(() => screens.Login().then((m) => ({ default: m.Login })));
+const ProfileSetup = lazy(() => screens.ProfileSetup().then((m) => ({ default: m.ProfileSetup })));
+const Onboarding = lazy(() => screens.Onboarding().then((m) => ({ default: m.Onboarding })));
+const Grammar = lazy(() => screens.Grammar().then((m) => ({ default: m.Grammar })));
+const Reading = lazy(() => screens.Reading().then((m) => ({ default: m.Reading })));
+const Scenarios = lazy(() => screens.Scenarios().then((m) => ({ default: m.Scenarios })));
+const Import = lazy(() => screens.Import().then((m) => ({ default: m.Import })));
+const Settings = lazy(() => screens.Settings().then((m) => ({ default: m.Settings })));
+const LevelTest = lazy(() => screens.LevelTest().then((m) => ({ default: m.LevelTest })));
+const Pronunciation = lazy(() => screens.Pronunciation().then((m) => ({ default: m.Pronunciation })));
+const TranslatorScreen = lazy(() => screens.TranslatorScreen().then((m) => ({ default: m.TranslatorScreen })));
+const PathwayScreen = lazy(() => screens.PathwayScreen().then((m) => ({ default: m.PathwayScreen })));
+const Progress = lazy(() => screens.Progress().then((m) => ({ default: m.Progress })));
+
 import { BottomNav } from './components/BottomNav';
 import { setupDailyReminderTimer } from './services/notifications';
 
-export function App() {
+const wasGuest = (): boolean => {
+  try {
+    return localStorage.getItem('raccoonary_guest') === '1';
+  } catch {
+    return false;
+  }
+};
+
+function AppShell() {
   const [userId, setUserId] = useState<string>('local_user');
   const [user, setUser] = useState<UserProfile>(getLocalUserProfile());
   const [vocabItems, setVocabItems] = useState<VocabItem[]>(getLocalVocabItems());
@@ -79,6 +106,7 @@ export function App() {
   const [isGeneratingUITranslations, setIsGeneratingUITranslations] = useState<boolean>(false);
   const [showGuidedTour, setShowGuidedTour] = useState<boolean>(false);
   const [showProgress, setShowProgress] = useState(false);
+  const guestRef = useRef<() => void>(() => {});
   const [showExitToast, setShowExitToast] = useState<boolean>(false);
   const [immersive, setImmersive] = useState<boolean>(false);
   const lastBackPressRef = useRef<number>(0);
@@ -351,6 +379,9 @@ export function App() {
         } finally {
           setIsLoading(false);
         }
+      } else if (wasGuest()) {
+        setNeedsProfileSetup(false);
+        guestRef.current();
       } else {
         setIsAuthenticated(false);
         setNeedsProfileSetup(false);
@@ -501,8 +532,40 @@ export function App() {
     window.location.reload();
   };
 
+  // A guest stays a guest: the next time the app opens they are taken straight back in.
+  const enterAsGuest = async () => {
+    try {
+      localStorage.setItem('raccoonary_guest', '1');
+    } catch {
+      /* not kept */
+    }
+    setIsLoading(true);
+    let localId = localStorage.getItem('raccoonary_uid');
+    if (!localId) {
+      localId = 'local_user_' + Math.random().toString(36).substring(2, 9);
+      localStorage.setItem('raccoonary_uid', localId);
+    }
+    setUserId(localId);
+    const profile = await fetchUserProfile(localId);
+    const { cleanedVocab, migratedErrors } = await migrateLegacyMalformedVocabs(localId, profile.activeProfileId);
+    const grammarMap = await fetchGrammarProgress(localId, profile.activeProfileId);
+    setUser(profile);
+    setVocabItems(cleanedVocab);
+    setExerciseErrors(migratedErrors);
+    setGrammarProgress(grammarMap);
+    setIsAuthenticated(true);
+    setIsLoading(false);
+  };
+
+  guestRef.current = enterAsGuest;
+
   const handleLogout = async () => {
     setIsLoading(true);
+    try {
+      localStorage.removeItem('raccoonary_guest');
+    } catch {
+      /* nothing to remove */
+    }
     await logoutUser();
     setIsAuthenticated(false);
     setIsLoading(false);
@@ -600,24 +663,7 @@ export function App() {
   if (!isAuthenticated) {
     return (
       <Login
-        onGuestLogin={async () => {
-          setIsLoading(true);
-          let localId = localStorage.getItem('raccoonary_uid');
-          if (!localId) {
-            localId = 'local_user_' + Math.random().toString(36).substring(2, 9);
-            localStorage.setItem('raccoonary_uid', localId);
-          }
-          setUserId(localId);
-          const profile = await fetchUserProfile(localId);
-          const { cleanedVocab, migratedErrors } = await migrateLegacyMalformedVocabs(localId, profile.activeProfileId);
-          const grammarMap = await fetchGrammarProgress(localId, profile.activeProfileId);
-          setUser(profile);
-          setVocabItems(cleanedVocab);
-          setExerciseErrors(migratedErrors);
-          setGrammarProgress(grammarMap);
-          setIsAuthenticated(true);
-          setIsLoading(false);
-        }}
+        onGuestLogin={enterAsGuest}
         t={t}
       />
     );
@@ -891,6 +937,31 @@ export function App() {
         </div>
       )}
     </div>
+  );
+}
+
+const Opening = (
+  <div className="min-h-dvh bg-ground flex items-center justify-center" role="status" aria-label="Carico">
+    <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+  </div>
+);
+
+export function App() {
+  // Once the first screen is up, the other screens are fetched quietly: by the first tap they are already here.
+  useEffect(() => {
+    // (Not the ones used once in a lifetime, nor the file reader behind «Aggiungi parole», which is heavy.)
+    const soon = [screens.PathwayScreen, screens.TranslatorScreen, screens.Settings, screens.Grammar, screens.Reading, screens.Scenarios, screens.Pronunciation, screens.Progress];
+    const fetchAll = () => soon.forEach((load) => load().catch(() => {}));
+    const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const timer = idle ? idle(fetchAll, { timeout: 4000 }) : window.setTimeout(fetchAll, 2000);
+    return () => {
+      if (!idle) clearTimeout(timer);
+    };
+  }, []);
+  return (
+    <Suspense fallback={Opening}>
+      <AppShell />
+    </Suspense>
   );
 }
 

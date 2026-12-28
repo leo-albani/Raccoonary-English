@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Mascot } from '../mascot/Mascot';
 import { RaccoonPose } from '../types';
-import { AmbientForestBackground } from '../components/AmbientForestBackground';
 
 interface OnboardingProps {
   onComplete: (choice: 'import' | 'home' | 'level_test') => void;
