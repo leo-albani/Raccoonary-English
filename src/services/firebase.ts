@@ -1132,7 +1132,7 @@ export async function fetchScenarios(userId: string, profileId?: string): Promis
     if (saved) scenarioMap = JSON.parse(saved);
   } catch (e) {}
 
-  if (db && !userId.startsWith('local_user_')) {
+  if (db && !userId.startsWith('local_user')) {
     const path = `users/${userId}/profiles/${targetProfileId}/scenarios`;
     try {
       const colRef = collection(db, 'users', userId, 'profiles', targetProfileId, 'scenarios');
@@ -1146,7 +1146,8 @@ export async function fetchScenarios(userId: string, profileId?: string): Promis
       });
       localStorage.setItem(localKey, JSON.stringify(scenarioMap));
     } catch (e) {
-      handleFirestoreError(e, OperationType.LIST, path);
+      // The copy on this device is still good: a failed sync must not hide it.
+      console.warn('Scenari non sincronizzati:', path, e);
     }
   }
 
@@ -1183,13 +1184,13 @@ export async function saveScenarioRecord(
     localStorage.setItem(localKey, JSON.stringify(current));
   } catch (e) {}
 
-  if (db && !userId.startsWith('local_user_')) {
+  if (db && !userId.startsWith('local_user')) {
     const path = `users/${userId}/profiles/${targetProfileId}/scenarios/${scenarioId}`;
     try {
       const docRef = doc(db, 'users', userId, 'profiles', targetProfileId, 'scenarios', scenarioId);
       await setDoc(docRef, updatedEntry, { merge: true });
     } catch (e) {
-      handleFirestoreError(e, OperationType.WRITE, path);
+      console.warn('Scenario non sincronizzato:', path, e);
     }
   }
 

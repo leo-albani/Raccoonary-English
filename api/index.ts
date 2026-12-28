@@ -5,6 +5,15 @@ import { GoogleGenAI } from "@google/genai";
 const app = express();
 const router = express.Router();
 
+// How long each AI request really takes, in the function logs: the numbers the speed work starts from.
+router.use((req, res, next) => {
+  const started = Date.now();
+  res.on("finish", () => {
+    console.log(`[tempo] ${req.method} ${req.path} ${res.statusCode} ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  });
+  next();
+});
+
 app.use(express.json({ limit: "10mb" }));
 
 // Enable CORS for all API requests
@@ -1545,31 +1554,17 @@ Livello CEFR di riferimento dello studente: ${level}.
 Requisiti:
 1. "scenarioTitle": un titolo breve, chiaro e pulito in ${nativeName} per questo scenario (es. "Al Ristorante", "All'Aeroporto", "Intervista di Lavoro"). Se l'utente ha scritto una frase lunga o colloquiale (es. "vorrei comprare un vestito per una festa a Londra"), genera un titolo sintetico elegante (es. "Shopping di Vestiti a Londra").
 2. "vocabulary": esattamente 10-15 parole o espressioni chiave in ${targetName} tipiche per il contesto "${scenarioContext}", livello CEFR ${level}, con traduzione in ${nativeName} ed esempio d'uso breve e naturale per ciascuna.
-3. "exercises": esattamente 8 esercizi pratici che usano PROPRIO quelle parole del vocabolario in frasi realistiche ambientate nel contesto (non esercizi generici o fuori tema).
-   Tipi ammessi per gli esercizi:
-   - "multiple_choice" (con 4 opzioni plausibili)
-   - "fill_in_blank" (con la parola mancante)
-   - "sentence_transformation" (es. riformula la frase usando una specifica espressione)
-   - "translation" (traduci una frase realistica del contesto)
-   Ogni esercizio deve avere:
-   - "id": string univoco es. "ex_1"..."ex_8"
-   - "tipo": uno dei tipi sopra
-   - "domanda": testo dell'esercizio con consegna chiara
-   - "opzioni": array di 4 opzioni per multiple_choice, oppure array vuoto per altri
-   - "rispostaCorretta": testo della risposta esatta
-   - "spiegazione": breve e incoraggiante spiegazione d'uso in ${nativeName}
-4. "dialogue": una mini-situazione / breve dialogo realistico (o testo ambientato) ambientato nello scenario che usa naturalmente il vocabolario appena visto.
-   Includi:
-   - "title": titolo della situazione (es. "Al bancone dell'accoglienza", "Alla cassa del negozio")
-   - "context": brevissima frase descrittiva del contesto
-   - "text": il dialogo o testo completo con gli interlocutori (es. "Receptionist: ...\\nGuest: ...")
-   - "speakers": array dei nomi dei personaggi che parlano
-   - "questions": 2-3 domande di comprensione a scelta multipla leggere e pertinenti:
-     - "id": string univoco es. "q_1"
-     - "domanda": testo della domanda in ${nativeName}
-     - "opzioni": array di 3-4 opzioni
-     - "rispostaCorretta": l'opzione corretta
-     - "spiegazione": spiegazione
+3. "exercises": esattamente 6 esercizi che usano PROPRIO quelle parole in frasi realistiche della situazione, ognuno su una parola diversa. Tipi ammessi, alternati:
+   - "multiple_choice": frase in ${targetName} con un solo ___ e 4 opzioni. Le 3 sbagliate devono far venire il dubbio: altre parole della stessa situazione che in quella frase non vanno, parole che un madrelingua ${nativeName} confonde con quella giusta (falsi amici, parole simili), collocazioni sbagliate. Mai opzioni assurde o di un altro argomento. Una sola opzione corretta.
+   - "fill_in_blank": frase in ${targetName} con un solo ___; il contesto rende possibile una sola parola. "rispostaCorretta": solo la parola o espressione mancante. "acceptedAnswers": altre forme ugualmente corrette (forma contratta, variante britannica/americana), oppure [].
+   - "sentence_reorder": "domanda" è la frase in ${nativeName} da dire nella situazione; "correctSentence" e "rispostaCorretta" sono la stessa frase in ${targetName}, da 5 a 9 parole.
+   Ogni esercizio ha: "id" ("ex_1"..."ex_6"), "tipo", "domanda", "opzioni" (4 per multiple_choice, [] per gli altri), "rispostaCorretta", "spiegazione" (in ${nativeName}, una frase: perché quella è giusta e, per la scelta multipla, perché la più insidiosa è sbagliata).
+4. "dialogue": un dialogo realistico di 8-12 battute ambientato nella situazione, che usa in modo naturale il vocabolario visto, con il ritmo del parlato vero (frasi brevi, domande, risposte, un piccolo imprevisto).
+   - "title": titolo della scena in ${nativeName}
+   - "context": una frase in ${nativeName} che dice chi parla e dove
+   - "text": una battuta per riga nel formato "Nome: battuta", senza virgolette e senza didascalie. Due o tre personaggi con nomi o ruoli in ${targetName} (es. "Waiter", "Anna").
+   - "speakers": i nomi dei personaggi
+   - "questions": 3 domande di comprensione in ${nativeName} con 3-4 opzioni in ${nativeName}: un dettaglio, il motivo di qualcosa, che cosa succede dopo o che cosa intende un personaggio. Le opzioni sbagliate riprendono cose dette nel dialogo ma riferite ad altro. Ogni domanda ha "id", "domanda", "opzioni", "rispostaCorretta" (identica a una delle opzioni), "spiegazione".
 
 Rispondi RIGOROSAMENTE SOLO in JSON con questa struttura:
 {
@@ -1584,6 +1579,8 @@ Rispondi RIGOROSAMENTE SOLO in JSON con questa struttura:
       "domanda": "...",
       "opzioni": ["...", "...", "...", "..."],
       "rispostaCorretta": "...",
+      "correctSentence": "...",
+      "acceptedAnswers": ["..."],
       "spiegazione": "..."
     }
   ],
@@ -1633,8 +1630,12 @@ Rispondi RIGOROSAMENTE SOLO in JSON con questa struttura:
               options: opts,
               rispostaCorretta: a,
               correctAnswer: a,
-              spiegazione: ex.spiegazione || ex.explanation || "Risposta esatta per questo contesto.",
-              explanation: ex.spiegazione || ex.explanation || "Risposta esatta per questo contesto.",
+              spiegazione: ex.spiegazione || ex.explanation || "",
+              explanation: ex.spiegazione || ex.explanation || "",
+              ...(typeof ex.correctSentence === "string" && ex.correctSentence.trim() ? { correctSentence: ex.correctSentence.trim() } : {}),
+              accepted: (Array.isArray(ex.acceptedAnswers) ? ex.acceptedAnswers : [])
+                .map((x: any) => String(x).trim())
+                .filter((x: string) => x.length > 0),
             };
           })
           .filter((ex: any) => ex.domanda.length >= 3 && ex.rispostaCorretta.length >= 1)

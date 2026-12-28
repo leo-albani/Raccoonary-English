@@ -300,6 +300,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
     setPeek(false);
     lookup.close();
     setStage('select');
+    window.scrollTo(0, 0);
   };
 
   // ---- Dialogue read aloud, one line after the other, each character with a voice of its own.
@@ -666,7 +667,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
             <button type="button" onClick={() => start(scenarioId, contextName)} className="btn-zucca w-full text-base">
               Rifai con parole nuove
             </button>
-            <button type="button" onClick={() => setStage('select')} className="btn-secondary w-full text-base">
+            <button type="button" onClick={leave} className="btn-secondary w-full text-base">
               Scegli un altro scenario
             </button>
           </div>
