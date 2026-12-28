@@ -134,7 +134,7 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ userId, onComplete }
   return (
     <div className="min-h-dvh bg-ground text-ink">
       <form
-        className="max-w-md mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),1.25rem)]"
+        className="stage pb-[max(env(safe-area-inset-bottom),1.25rem)]"
         onSubmit={(e) => {
           e.preventDefault();
           handleNextStep();

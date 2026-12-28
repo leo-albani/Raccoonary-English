@@ -118,7 +118,7 @@ export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExercis
   if (view === 'reading' && text) {
     return (
       <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
-        <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
+        <div className="stage">
           <ReadingPlayer
             key={session}
             reading={text}
@@ -148,9 +148,9 @@ export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExercis
     const good = score.total === 0 || score.right / score.total >= 0.7;
     const words = text.vocabulary || [];
     return (
-      <div className="max-w-xl mx-auto pb-28 animate-screen">
+      <div className="page pb-28 animate-screen">
         {good && score.total > 0 && <Confetti />}
-        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center md:rounded-[28px] md:mt-5 md:pt-6">
           <Mascot pose={good ? 'happy' : 'thinking'} size={150} variant="blend" mood={good ? 'cheer' : 'idle'} className="mx-auto" />
           <p className="text-sm font-bold opacity-70 mt-1">{text.title}</p>
           <h1 className="text-[2rem] leading-tight font-bold">
@@ -241,7 +241,7 @@ export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExercis
   }
 
   return (
-    <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-44">
+    <div className="page px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-44">
       <h1 className="text-2xl font-bold">Letture</h1>
       <p className="text-muted mt-1">Un testo scritto per te, poi qualche domanda per vedere se l'hai capito.</p>
 
@@ -271,7 +271,7 @@ export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExercis
       <p className="text-xs text-muted mt-1.5">Il pallino indica il tuo livello di studio.</p>
 
       <h2 className="text-sm font-bold text-muted mt-6 mb-2">Argomento</h2>
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {topics.map((name) => {
           const Icon = TOPIC_ICONS[name] || Dices;
           const active = topic === name;
@@ -281,21 +281,21 @@ export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExercis
               type="button"
               aria-pressed={active}
               onClick={() => setTopic(name)}
-              className={`h-[4.5rem] px-3.5 rounded-2xl border-[1.5px] flex items-center gap-3 text-left font-bold leading-tight cursor-pointer transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-none ${
+              className={`min-h-[4.5rem] px-3.5 py-2.5 rounded-2xl border-[1.5px] flex items-center gap-3 max-[379px]:flex-col max-[379px]:items-start max-[379px]:justify-center max-[379px]:gap-1.5 text-left font-bold leading-tight cursor-pointer transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-none ${
                 active
                   ? 'bg-primary border-primary text-on-primary shadow-[0_3px_0_var(--primary-deep)]'
                   : 'bg-surface border-edge text-ink shadow-[0_3px_0_var(--edge)]'
               }`}
             >
               <Icon className="w-6 h-6 shrink-0" />
-              <span className="min-w-0">{name}</span>
+              <span className="min-w-0 max-w-full break-words">{name}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="fixed bottom-16 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)] pointer-events-none">
-        <div className="max-w-xl mx-auto px-5 pb-3 pt-6 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
+      <div className="dock-bar">
+        <div className="page px-5 pb-3 pt-6 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
           <button type="button" onClick={generate} className="btn-zucca w-full text-base">
             Scrivimi il testo
           </button>

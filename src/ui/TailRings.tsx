@@ -32,7 +32,7 @@ export const TailProgress: React.FC<TailProgressProps> = ({ value, label, classN
         }}
       >
         {/* A glint runs along the tail every time it grows */}
-        {pct > 0 && <span key={Math.round(pct * 10)} className="tail-shine" />}
+        {pct > 0 && <span key={Math.round(pct * 10)} className="tail-shine" aria-hidden="true" />}
       </div>
     </div>
   );

@@ -42,7 +42,7 @@ export const TranslatorScreen: React.FC<TranslatorScreenProps> = ({
   };
 
   return (
-    <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-28 space-y-4">
+    <div className="page lg:max-w-5xl px-5 lg:px-8 pt-[max(env(safe-area-inset-top),1.25rem)] lg:pt-8 pb-28 space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Traduttore</h1>
         <button
@@ -52,10 +52,10 @@ export const TranslatorScreen: React.FC<TranslatorScreenProps> = ({
             setShowTanaManagerModal(true);
           }}
           id="btn-translator-open-tana"
-          className="flex items-center gap-1.5 h-10 px-3 rounded-full border border-edge bg-surface text-sm font-bold cursor-pointer"
+          className="shrink-0 whitespace-nowrap flex items-center gap-1.5 h-10 px-3 rounded-full border border-edge bg-surface text-sm font-bold cursor-pointer"
         >
           <List className="w-4 h-4" />
-          Le mie parole, {vocabItems.length}
+          Le mie parole
         </button>
       </div>
 

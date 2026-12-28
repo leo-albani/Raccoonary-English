@@ -330,7 +330,7 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
 
   return (
     <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
-      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
+      <div className="stage">
         {(step === 'loading' || (step === 'theory' && !theory && !plays.length) || (step === 'reading' && !reading)) && (
           <WaitScreen title="Preparo la lezione…" detail={title} pose="digging" onCancel={onClose} />
         )}

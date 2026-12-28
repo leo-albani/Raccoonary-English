@@ -276,7 +276,7 @@ export const LevelTest: React.FC<LevelTestProps> = ({
   );
   const frame = (children: React.ReactNode) => (
     <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
-      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),1.25rem)]">{children}</div>
+      <div className="stage pb-[max(env(safe-area-inset-bottom),1.25rem)]">{children}</div>
     </div>
   );
 
@@ -307,8 +307,8 @@ export const LevelTest: React.FC<LevelTestProps> = ({
     return (
       <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
         {!below && <Confetti />}
-        <div className="max-w-xl mx-auto pb-[max(env(safe-area-inset-bottom),1.25rem)]">
-          <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+        <div className="page pb-[max(env(safe-area-inset-bottom),1.25rem)]">
+          <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center md:rounded-[28px] md:mt-5 md:pt-6">
             <Mascot pose={below ? 'greeting' : 'happy'} size={140} variant="blend" mood={below ? 'idle' : 'cheer'} className="mx-auto" />
             <p className="text-sm font-bold opacity-70 mt-1">Il tuo livello</p>
             <h1 className="text-[3.25rem] leading-none font-bold">{below ? 'Si parte da A1' : testResult.resultLevel}</h1>

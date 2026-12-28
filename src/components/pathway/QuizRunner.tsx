@@ -110,7 +110,7 @@ export const QuizRunner: React.FC<QuizRunnerProps> = ({
 
   return (
     <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
-      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
+      <div className="stage">
         {finished ? (
           <div className="flex-1 flex flex-col pb-[max(env(safe-area-inset-bottom),1.25rem)]">
             {isPassed && <Confetti />}

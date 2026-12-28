@@ -240,9 +240,10 @@ export const TanaManager: React.FC<TanaManagerProps> = ({ vocabItems, exerciseEr
                     {view.foreign}
                   </p>
                   <p className="leading-snug break-words">{view.native}</p>
-                  <p className="text-xs text-muted mt-1">
-                    <Boxes box={item.box} /> <span className="ml-1">{nextReview(item.nextReviewAt)}</span>
-                    {ORIGIN_LABEL[item.origin] && <span>, {ORIGIN_LABEL[item.origin]!.toLowerCase()}</span>}
+                  <p className="text-xs text-muted mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <Boxes box={item.box} />
+                    <span>{nextReview(item.nextReviewAt)}</span>
+                    {ORIGIN_LABEL[item.origin] && <span>{ORIGIN_LABEL[item.origin]!.toLowerCase()}</span>}
                   </p>
                 </div>
                 {speechOk && confirming !== item.id && (

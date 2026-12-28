@@ -67,7 +67,8 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete, skipSlides =
 
   if (showStartingChoice) {
     return (
-      <div className="min-h-dvh bg-ground text-ink flex flex-col">
+      <div className="min-h-dvh bg-ground text-ink flex flex-col md:items-center md:justify-center md:p-8">
+        <div className="flex-1 flex flex-col md:flex-none md:w-full md:max-w-md md:min-h-[min(40rem,calc(100dvh-4rem))] md:rounded-[32px] md:overflow-hidden md:bg-surface md:border md:border-edge md:shadow-float">
         <header className="bg-tela text-[#1c2740] rounded-b-[32px] px-6 pb-7 pt-[max(env(safe-area-inset-top),2rem)] text-center">
           <Mascot pose="happy" size={160} variant="blend" mood="wave" className="mx-auto" />
           <h1 className="text-[1.9rem] leading-tight font-bold mt-2 text-balance">Da dove partiamo?</h1>
@@ -93,13 +94,15 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete, skipSlides =
             Ho già una lista di parole da aggiungere
           </button>
         </main>
+        </div>
       </div>
     );
   }
 
   const last = currentSlide === slides.length - 1;
   return (
-    <div className="min-h-dvh bg-ground text-ink flex flex-col">
+    <div className="min-h-dvh bg-ground text-ink flex flex-col md:items-center md:justify-center md:p-8">
+      <div className="flex-1 flex flex-col md:flex-none md:w-full md:max-w-md md:min-h-[min(40rem,calc(100dvh-4rem))] md:rounded-[32px] md:overflow-hidden md:bg-surface md:border md:border-edge md:shadow-float">
       <header className="bg-tela text-[#1c2740] rounded-b-[32px] px-6 pb-6 pt-[max(env(safe-area-inset-top),1rem)] flex-1 flex flex-col">
         <div className="flex justify-end">
           <button type="button" onClick={handleSkip} className="h-10 px-3 text-sm font-bold opacity-70 cursor-pointer">
@@ -122,6 +125,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete, skipSlides =
           {last ? 'Cominciamo' : 'Avanti'}
         </button>
       </footer>
+      </div>
     </div>
   );
 };

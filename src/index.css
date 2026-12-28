@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Short screens: small phones, or a phone held sideways. */
+@custom-variant short (@media (max-height: 680px));
+/* A computer: a wide screen with a mouse and a keyboard. */
+@custom-variant desk (@media (hover: hover) and (min-width: 1024px));
+
 /*
  * Raccoonary design system.
  * Colours come from the raccoon himself: the denim of his hoodie, the canvas behind him,
@@ -244,6 +249,83 @@ select {
   font-family: var(--font-word);
   font-optical-sizing: auto;
   letter-spacing: -0.01em;
+}
+
+/* ---------- Layout: one phone column, a wider one beside a side navigation from tablet up ---------- */
+
+/* Nothing may ever make the page scroll sideways. */
+html,
+body {
+  overflow-x: clip;
+}
+
+@layer components {
+  .app-shell {
+    /* --side: room taken by the side navigation; --dock: room taken by the bottom navigation. */
+    --side: 0px;
+    --dock: 0px;
+  }
+  .app-shell.with-nav {
+    --dock: calc(4rem + env(safe-area-inset-bottom));
+  }
+  .app-main {
+    /* Beside the side navigation, and clear of a notch when the phone is held sideways. */
+    padding-left: max(var(--side), env(safe-area-inset-left));
+    padding-right: env(safe-area-inset-right);
+  }
+  @media (min-width: 768px) {
+    .app-shell.with-nav {
+      --side: calc(5.5rem + env(safe-area-inset-left));
+      --dock: 0px;
+    }
+  }
+  @media (min-width: 1280px) {
+    .app-shell.with-nav {
+      --side: calc(15rem + env(safe-area-inset-left));
+    }
+  }
+
+  /* A page you browse: the reading column. */
+  .page {
+    width: 100%;
+    max-width: 36rem;
+    margin-inline: auto;
+  }
+  /* An exercise taking the whole screen: same column, question at the top and answers within thumb reach. */
+  .stage {
+    width: 100%;
+    max-width: 36rem;
+    margin-inline: auto;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
+    padding-top: max(env(safe-area-inset-top), 0.75rem);
+  }
+  @media (min-width: 768px) {
+    .page,
+    .stage {
+      max-width: 42rem;
+    }
+    /* On a tall screen the answers stay close to the question instead of sinking to the bottom edge. */
+    .stage {
+      min-height: min(100dvh, 44rem);
+    }
+  }
+  /* The main action of a page, always in view above the bottom navigation (or at the bottom, beside the side one). */
+  .dock-bar {
+    position: fixed;
+    left: max(var(--side), env(safe-area-inset-left));
+    right: env(safe-area-inset-right);
+    bottom: var(--dock);
+    z-index: 30;
+    pointer-events: none;
+  }
+  @media (min-width: 768px) {
+    .dock-bar {
+      padding-bottom: 0.75rem;
+    }
+  }
 }
 
 .pb-safe {

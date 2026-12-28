@@ -57,7 +57,8 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, onGuestLogin, t })
   };
 
   return (
-    <div className="min-h-dvh bg-ground text-ink flex flex-col">
+    <div className="min-h-dvh bg-ground text-ink flex flex-col md:items-center md:justify-center md:p-8">
+      <div className="flex-1 flex flex-col md:flex-none md:w-full md:max-w-md md:min-h-[min(40rem,calc(100dvh-4rem))] md:rounded-[32px] md:overflow-hidden md:bg-surface md:border md:border-edge md:shadow-float">
       <header className="bg-tela text-[#1c2740] rounded-b-[32px] px-6 pb-8 pt-[max(env(safe-area-inset-top),2.5rem)] text-center flex-1 flex flex-col items-center justify-center">
         <Mascot pose={unauthorizedDomain ? 'thinking' : 'greeting'} size={200} variant="blend" mood="wave" />
         <h1 className="text-[2.5rem] leading-none font-bold mt-3">Raccoonary</h1>
@@ -98,6 +99,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess, onGuestLogin, t })
         )}
         <p className="text-sm text-muted text-center leading-snug pt-1">Con Google i progressi ti seguono su ogni dispositivo. Da ospite restano solo su questo.</p>
       </main>
+      </div>
     </div>
   );
 };

@@ -222,7 +222,7 @@ export const Grammar: React.FC<GrammarProps> = ({
 
   if (view === 'practice' && topic && !plays[index]) {
     return (
-      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
+      <div className="stage">
         <div className="flex items-center h-12">
           <button
             type="button"
@@ -241,7 +241,7 @@ export const Grammar: React.FC<GrammarProps> = ({
   if (view === 'practice' && topic && plays[index]) {
     const total = pending ? Math.max(plays.length, 10) : plays.length;
     return (
-      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
+      <div className="stage">
         <div className="flex items-center gap-3 h-12">
           <button
             type="button"
@@ -280,9 +280,9 @@ export const Grammar: React.FC<GrammarProps> = ({
     const passed = percent >= PASS_PERCENT;
     const wrong = plays.filter((_, i) => outcomes[i] === 'wrong');
     return (
-      <div className="max-w-xl mx-auto pb-28">
+      <div className="page pb-28">
         {passed && !generic && <Confetti />}
-        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center md:rounded-[28px] md:mt-5 md:pt-6">
           <Mascot pose={passed ? 'happy' : 'thinking'} size={150} variant="blend" mood={passed ? 'cheer' : 'idle'} className="mx-auto" />
           <h1 className="text-[1.75rem] leading-tight font-bold mt-1">
             {right} su {plays.length}
@@ -337,7 +337,7 @@ export const Grammar: React.FC<GrammarProps> = ({
   if (view === 'topic' && topic) {
     const progress = grammarProgress[topic.id];
     return (
-      <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-48">
+      <div className="page px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-48">
         <button
           type="button"
           onClick={() => {
@@ -398,8 +398,8 @@ export const Grammar: React.FC<GrammarProps> = ({
           </p>
         )}
 
-        <div className="fixed bottom-16 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)] pointer-events-none">
-          <div className="max-w-xl mx-auto px-5 pb-3 pt-6 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
+        <div className="dock-bar">
+          <div className="page px-5 pb-3 pt-6 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
             {loadFailed && !loading ? (
               <button type="button" onClick={() => loadLesson(topic)} className="btn-zucca w-full text-base">
                 Riprova
@@ -481,15 +481,11 @@ export const Grammar: React.FC<GrammarProps> = ({
   );
 
   return (
-    <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-28">
+    <div className="page px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-28">
       <h1 className="text-2xl font-bold">Grammatica</h1>
 
       {tabs.length > 1 && (
-        <div
-          className="grid gap-1 p-1 rounded-2xl bg-ink/6 mt-4"
-          style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
-          role="tablist"
-        >
+        <div className="flex gap-1 p-1 rounded-2xl bg-ink/6 mt-4 overflow-x-auto [scrollbar-width:none]" role="tablist">
           {tabs.map(({ id, label }) => (
             <button
               key={id}
@@ -497,7 +493,7 @@ export const Grammar: React.FC<GrammarProps> = ({
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`h-10 rounded-xl text-sm font-bold cursor-pointer transition-colors ${
+              className={`h-10 flex-1 shrink-0 px-2 sm:px-3 whitespace-nowrap rounded-xl text-[13px] sm:text-sm font-bold cursor-pointer transition-colors ${
                 tab === id ? 'bg-surface shadow-card text-ink' : 'text-muted'
               }`}
             >

@@ -726,10 +726,10 @@ function AppShell() {
   const showNav = !showLevelTest && !immersive && currentTab !== 'pronunciation';
 
   return (
-    <div className="min-h-screen bg-ground text-ink font-sans antialiased relative selection:bg-primary/30 selection:text-ink">
+    <div className={`app-shell ${showNav ? 'with-nav' : ''} min-h-dvh bg-ground text-ink font-sans antialiased relative selection:bg-primary/30 selection:text-ink`}>
 
       {/* Active Tab Screen */}
-      <main className="min-h-dvh relative">
+      <main className="app-main min-h-dvh relative">
         {showLevelTest ? (
           <LevelTest
             userProfile={user}
@@ -932,7 +932,7 @@ function AppShell() {
 
       {/* Double-Back Exit Toast */}
       {showExitToast && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-ink text-ground px-4 py-2.5 rounded-full shadow-float text-sm font-bold animate-fade-in pointer-events-none">
+        <div className="fixed bottom-[calc(var(--dock)+2rem)] left-1/2 -translate-x-1/2 z-50 bg-ink text-ground px-4 py-2.5 rounded-full shadow-float text-sm font-bold animate-fade-in pointer-events-none">
           Premi di nuovo per uscire
         </div>
       )}

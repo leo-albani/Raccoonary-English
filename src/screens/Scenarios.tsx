@@ -361,12 +361,12 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
   );
   const shell = (children: React.ReactNode) => (
     <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
-      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">{children}</div>
+      <div className="stage">{children}</div>
     </div>
   );
   const bottomBar = (children: React.ReactNode) => (
     <div className="fixed bottom-0 inset-x-0 z-[65] pointer-events-none">
-      <div className="max-w-xl mx-auto px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-8 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">{children}</div>
+      <div className="page px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-8 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">{children}</div>
     </div>
   );
 
@@ -489,7 +489,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
           {peek && (
             <div className="fixed inset-0 z-[70] bg-black/50 flex items-end" onClick={() => setPeek(false)}>
               <div className="w-full max-h-[82dvh] overflow-y-auto bg-surface rounded-t-[24px] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1.25rem)] animate-rise" onClick={(e) => e.stopPropagation()}>
-                <div className="max-w-xl mx-auto">
+                <div className="page">
                   <div className="flex items-center justify-between gap-3 mb-3">
                     <h2 className="text-xl font-bold">{data.dialogue.title}</h2>
                     <button type="button" onClick={() => setPeek(false)} className="shrink-0 w-10 h-10 rounded-full bg-ink/6 flex items-center justify-center cursor-pointer" aria-label="Chiudi il dialogo">
@@ -519,7 +519,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
       <>
         <div className="flex items-center gap-3 h-12">
           {closeButton}
-          <p className="flex-1 text-sm font-bold text-muted truncate">Dialogo</p>
+          <p className="flex-1 text-sm font-bold text-muted truncate max-[359px]:opacity-0">Dialogo</p>
           {speechOk && (
             <div className="flex items-center gap-1.5">
               <button
@@ -648,9 +648,9 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
     const good = total === 0 || right / total >= 0.7;
     const toKeep = scenarioWords.filter((w) => !vocabItems.some((v) => normalizeLoose(viewOf(v, nativeLang).foreign) === normalizeLoose(w.term)) || savedTerms.has(normalizeLoose(w.term)));
     return (
-      <div className="max-w-xl mx-auto pb-28 animate-screen">
+      <div className="page pb-28 animate-screen">
         {good && total > 0 && <Confetti />}
-        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center md:rounded-[28px] md:mt-5 md:pt-6">
           <Mascot pose={good ? 'happy' : 'thinking'} size={150} variant="blend" mood={good ? 'cheer' : 'idle'} className="mx-auto" />
           <p className="text-sm font-bold opacity-70 mt-1">{title}</p>
           <h1 className="text-[2rem] leading-tight font-bold">
@@ -743,7 +743,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
   };
 
   return (
-    <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-28">
+    <div className="page lg:max-w-5xl px-5 lg:px-8 pt-[max(env(safe-area-inset-top),1rem)] pb-28">
       <button type="button" onClick={onBackToHome} className="h-10 -ml-2 px-2 rounded-full flex items-center gap-1.5 text-sm font-bold text-muted cursor-pointer">
         <ArrowLeft className="w-5 h-5" />
         Oggi
@@ -758,7 +758,7 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
       )}
 
       <form
-        className="mt-5"
+        className="mt-5 lg:max-w-xl"
         onSubmit={(e) => {
           e.preventDefault();
           if (custom.trim()) start(`custom_${Date.now()}`, custom.trim());
@@ -787,12 +787,12 @@ export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, o
       {mine.length > 0 && (
         <>
           <h2 className="text-sm font-bold text-muted mt-6 mb-2">Le tue situazioni</h2>
-          <ul className="space-y-2.5">{mine.map((r) => row(r.scenarioId, r.nome, null, MessageCircle))}</ul>
+          <ul className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-2.5 lg:space-y-0">{mine.map((r) => row(r.scenarioId, r.nome, null, MessageCircle))}</ul>
         </>
       )}
 
       <h2 className="text-sm font-bold text-muted mt-6 mb-2">Situazioni pronte</h2>
-      <ul className="space-y-2.5">{PREDEFINED_SCENARIOS.map((s) => row(s.id, s.name, s.description, ICONS[s.id] || MessageCircle))}</ul>
+      <ul className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-2.5 lg:space-y-0">{PREDEFINED_SCENARIOS.map((s) => row(s.id, s.name, s.description, ICONS[s.id] || MessageCircle))}</ul>
     </div>
   );
 };

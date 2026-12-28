@@ -216,7 +216,7 @@ export const ReadingPlayer: React.FC<ReadingPlayerProps> = ({
               className="w-full max-h-[82dvh] overflow-y-auto bg-surface rounded-t-[24px] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1.25rem)] animate-rise"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="max-w-xl mx-auto">
+              <div className="page">
                 <div className="flex items-center justify-between gap-3 mb-3">
                   <h2 className="font-word text-xl font-semibold">{reading.title}</h2>
                   <button
@@ -241,7 +241,7 @@ export const ReadingPlayer: React.FC<ReadingPlayerProps> = ({
     <>
       <div className="flex items-center gap-3 h-12">
         {closeButton}
-        <p className="flex-1 text-sm font-bold text-muted truncate">{label}</p>
+        <p className="flex-1 text-sm font-bold text-muted truncate max-[359px]:opacity-0">{label}</p>
         {speechOk && (
           <div className="flex items-center gap-1.5">
             <button
@@ -284,7 +284,7 @@ export const ReadingPlayer: React.FC<ReadingPlayerProps> = ({
 
       {/* Meaning of the tapped word, or the way on to the questions */}
       <div className="fixed bottom-0 inset-x-0 z-[65] pointer-events-none">
-        <div className="max-w-xl mx-auto px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-8 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
+        <div className="page px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-8 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
           {lookup.panel ? (
             lookup.panel
           ) : (

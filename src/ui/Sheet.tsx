@@ -20,19 +20,19 @@ export const Sheet: React.FC<{
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="fixed inset-0 z-[70] bg-black/50 flex items-end" onClick={onClose}>
+    <div className="fixed inset-0 z-[70] bg-black/50 flex items-end md:items-center md:justify-center md:p-6" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full bg-ground text-ink overflow-y-auto animate-rise ${
-          full ? 'h-dvh' : 'max-h-[88dvh] rounded-t-[24px]'
+        className={`w-full bg-ground text-ink overflow-y-auto animate-rise md:rounded-[24px] md:shadow-float md:pt-3 md:pb-6 ${
+          full ? 'h-dvh md:h-[min(86dvh,52rem)] md:max-w-2xl' : 'max-h-[88dvh] rounded-t-[24px] md:max-w-xl'
         } pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),1.25rem)]`}
       >
-        <div className="max-w-xl mx-auto px-5">
-          <div className="flex items-center justify-between gap-3 h-12 sticky top-0 bg-ground z-10">
-            <h2 className="text-xl font-bold truncate">{title}</h2>
+        <div className="page px-5">
+          <div className="flex items-center justify-between gap-3 min-h-12 py-1 sticky top-0 bg-ground z-10">
+            <h2 className="text-xl font-bold leading-tight text-balance min-w-0">{title}</h2>
             <button
               type="button"
               onClick={onClose}
@@ -58,7 +58,7 @@ export const Toggle: React.FC<{ on: boolean; label: string; onChange: (on: boole
     aria-label={label}
     disabled={disabled}
     onClick={() => onChange(!on)}
-    className={`relative shrink-0 w-12 h-7 rounded-full p-0.5 cursor-pointer transition-colors disabled:opacity-50 ${on ? 'bg-primary' : 'bg-ink/20'}`}
+    className={`relative shrink-0 w-12 h-7 rounded-full p-0.5 cursor-pointer transition-colors disabled:opacity-50 after:absolute after:-inset-2.5 ${on ? 'bg-primary' : 'bg-ink/20'}`}
   >
     <span className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
   </button>

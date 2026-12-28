@@ -43,17 +43,17 @@ export const GoalRing: React.FC<{ value: number; goal: number; size?: number }> 
 export const WeekStrip: React.FC<{ className?: string }> = ({ className = '' }) => {
   const stats = useStats();
   return (
-    <ol className={`flex items-center justify-between gap-1 ${className}`} aria-label="Ultimi sette giorni">
+    <ol className={`grid grid-cols-7 gap-1.5 ${className}`} aria-label="Ultimi sette giorni">
       {stats.week.map(({ key, letter, day, isToday }) => {
         const reached = day.a >= stats.goal;
         const active = day.a > 0;
         return (
-          <li key={key} className="flex flex-col items-center gap-1" aria-label={`${letter}: ${day.a} risposte`}>
+          <li key={key} className="min-w-0 flex flex-col items-center gap-1" aria-label={`${letter}: ${day.a} risposte`}>
             <span className={`text-xs font-bold ${isToday ? 'text-ink' : 'text-muted'}`}>{letter}</span>
             <span
-              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${
+              className={`w-full max-w-8 aspect-square rounded-full flex items-center justify-center text-xs font-bold ${
                 reached ? 'bg-ok text-white' : active ? 'bg-primary/15 text-primary' : 'bg-ink/8 text-muted'
-              } ${isToday ? 'outline outline-2 outline-offset-2 outline-primary/50' : ''}`}
+              } ${isToday ? 'ring-2 ring-primary/50 ring-offset-2 ring-offset-surface' : ''}`}
             >
               {reached ? <Check className="w-4 h-4" strokeWidth={3} /> : active ? day.a : ''}
             </span>

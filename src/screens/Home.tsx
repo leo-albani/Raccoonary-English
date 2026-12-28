@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Sheet } from '../ui/Sheet';
 import {
   BookOpenText,
+  Check,
   ChevronDown,
   ChevronRight,
   FileUp,
@@ -10,6 +11,7 @@ import {
   MessagesSquare,
   Mic,
   Nut,
+  Plus,
 } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
 import { UserProfile, VocabItem, SharedLanguagePairContent, CEFRLevel, GrammarTopicProgress, ExerciseError } from '../types';
@@ -208,9 +210,10 @@ export const Home: React.FC<HomeProps> = ({
   }
 
   return (
-    <div className="max-w-xl mx-auto pb-28">
+    <div className="page lg:max-w-5xl pb-28 lg:px-8 lg:pt-8 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start">
+      <div>
       {/* Today: the one thing to do, on the raccoon's canvas */}
-      <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-5 pt-[max(env(safe-area-inset-top),1rem)]">
+      <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-5 pt-[max(env(safe-area-inset-top),1rem)] md:rounded-[28px] md:mx-5 md:mt-5 md:pt-5 lg:m-0">
         <div className="flex items-center justify-between gap-3">
           <div className="relative">
             <button
@@ -227,56 +230,45 @@ export const Home: React.FC<HomeProps> = ({
 
             {showProfileMenu && (
               <>
-                <div className="fixed inset-0 z-30" onClick={() => setShowProfileMenu(false)} />
-                <div className="absolute top-full left-0 mt-2 w-64 bg-surface rounded-2xl border border-edge shadow-float p-2 z-40 space-y-1 text-ink animate-fade-in">
-                      <div className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-ink/50 font-display">
-                        I tuoi profili lingua
-                      </div>
-                      {userProfiles.map((code) => {
-                        const lang = TARGET_LANGUAGES.find((l) => l.code === code) || {
-                          code,
-                          name: code,
-                          flag: '🌐',
-                        };
-                        const isActive = code === (user.activeProfileId || 'en');
-                        return (
-                          <button
-                            key={code}
-                            type="button"
-                            onClick={() => {
-                              setShowProfileMenu(false);
-                              if (!isActive && onSwitchProfile) onSwitchProfile(code);
-                            }}
-                            className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between font-bold text-xs transition-all cursor-pointer ${
-                              isActive
-                                ? 'bg-primary text-on-primary shadow-xs'
-                                : 'hover:bg-ground text-ink'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2.5">
-                              <span className="text-lg">{lang.flag}</span>
-                              <span className="font-display text-sm">{lang.name}</span>
-                            </span>
-                            {isActive && <span className="font-black text-sm text-on-primary">✓</span>}
-                          </button>
-                        );
-                      })}
-
-                      {availableLanguages.length > 0 && (
-                        <div className="pt-1 mt-1 border-t border-line/20">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowProfileMenu(false);
-                              setShowAddModal(true);
-                            }}
-                            className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-2 font-bold text-xs text-primary hover:bg-primary/10 transition-all cursor-pointer border border-dashed border-primary/40 font-display"
-                          >
-                            <span className="text-sm">➕</span>
-                            <span>Aggiungi lingua</span>
-                          </button>
-                        </div>
-                      )}
+                <div className="fixed inset-0 z-30" aria-hidden="true" onClick={() => setShowProfileMenu(false)} />
+                <div role="menu" className="absolute top-full left-0 mt-2 w-[min(16rem,calc(100vw-2.5rem))] bg-surface rounded-2xl border border-edge shadow-float p-1.5 z-40 text-ink animate-fade-in">
+                  {userProfiles.map((code) => {
+                    const lang = TARGET_LANGUAGES.find((l) => l.code === code) || { code, name: code, flag: '🌐' };
+                    const isActive = code === (user.activeProfileId || 'en');
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isActive}
+                        onClick={() => {
+                          setShowProfileMenu(false);
+                          if (!isActive && onSwitchProfile) onSwitchProfile(code);
+                        }}
+                        className={`w-full min-h-11 px-3 rounded-xl flex items-center gap-3 text-left font-bold cursor-pointer ${isActive ? 'bg-primary/10 text-primary' : 'hover:bg-ground'}`}
+                      >
+                        <span className="text-xl shrink-0" aria-hidden="true">
+                          {lang.flag}
+                        </span>
+                        <span className="flex-1 min-w-0 truncate">{lang.name}</span>
+                        {isActive && <Check className="w-5 h-5 shrink-0" strokeWidth={3} />}
+                      </button>
+                    );
+                  })}
+                  {availableLanguages.length > 0 && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowAddModal(true);
+                      }}
+                      className="w-full min-h-11 px-3 mt-1 rounded-xl flex items-center gap-3 text-left font-bold text-primary cursor-pointer hover:bg-ground border-t border-edge rounded-t-none"
+                    >
+                      <Plus className="w-5 h-5 shrink-0" />
+                      Aggiungi una lingua
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -311,7 +303,7 @@ export const Home: React.FC<HomeProps> = ({
         </button>
       </header>
 
-      <div className="px-5 space-y-8 mt-7">
+      <div className="px-5 lg:px-0 space-y-8 mt-7">
         {/* Today's goal and the week */}
         <section>
           <button
@@ -358,7 +350,7 @@ export const Home: React.FC<HomeProps> = ({
               <button
                 type="button"
                 onClick={() => setShowTanaManagerModal(true)}
-                className="text-sm font-bold text-primary cursor-pointer py-1"
+                className="text-sm font-bold text-primary cursor-pointer py-2.5 -my-1.5"
               >
                 Vedi le {totalCount} parole
               </button>
@@ -367,6 +359,10 @@ export const Home: React.FC<HomeProps> = ({
           </section>
         )}
 
+      </div>
+      </div>
+
+      <div className="px-5 lg:px-0 space-y-8 mt-8 lg:mt-0">
         {/* Level and guided path */}
         <section aria-labelledby="path-title" className="bento-card">
           <div className="flex items-center gap-4">
@@ -395,7 +391,7 @@ export const Home: React.FC<HomeProps> = ({
             <div className="progress-fill progress-fill-zucca" style={{ width: `${Math.max(pathPercent, 3)}%` }} />
           </div>
 
-          <div className="flex gap-2.5 mt-4">
+          <div className="flex gap-2.5 mt-4 max-[359px]:flex-col">
             <button type="button" onClick={() => onNavigate('pathway')} className="btn-secondary flex-1 text-sm">
               Vai al percorso
             </button>
@@ -446,153 +442,88 @@ export const Home: React.FC<HomeProps> = ({
         </section>
       </div>
 
-      {/* Add Language Modal */}
+      {/* Another language to study */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
-          <div className="bg-surface rounded-3xl p-6 sm:p-7 max-w-md w-full border-2 border-line/40 shadow-2xl space-y-5 relative text-ink">
-            <button
-              type="button"
-              onClick={() => setShowAddModal(false)}
-              className="absolute top-4 right-4 text-ink/50 hover:text-ink font-bold text-xl cursor-pointer"
-            >
-              ✕
-            </button>
-
-            <div className="space-y-1">
-              <span className="badge-leaf">Nuova Lingua</span>
-              <h2 className="text-2xl font-extrabold font-display text-ink">
-                Scegli la lingua da esplorare
-              </h2>
-              <p className="text-xs text-ink/70 font-medium">
-                Ogni lingua ha i suoi vocaboli, la sua serie notturna e le sue impostazioni separate.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto pr-1">
-              {availableLanguages.map((lang) => (
+        <Sheet title="Aggiungi una lingua" onClose={() => setShowAddModal(false)}>
+          <p className="text-muted leading-snug">Ogni lingua ha la sua tana, il suo livello e il suo percorso.</p>
+          <ul className="mt-4 mb-2 rounded-[20px] border border-edge bg-surface divide-y divide-edge overflow-hidden">
+            {availableLanguages.map((lang) => (
+              <li key={lang.code}>
                 <button
-                  key={lang.code}
                   type="button"
                   onClick={() => {
-                    if (onAddNewLanguage) {
-                      onAddNewLanguage(lang.code);
-                    }
+                    if (onAddNewLanguage) onAddNewLanguage(lang.code);
                     setShowAddModal(false);
                   }}
-                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-ground border border-line/30 hover:border-primary hover:bg-surface transition-all text-left cursor-pointer shadow-xs"
+                  className="w-full min-h-14 px-4 py-2.5 flex items-center gap-3.5 text-left cursor-pointer active:bg-ground hover:bg-ground"
                 >
-                  <span className="text-3xl">{lang.flag}</span>
-                  <div className="flex-1">
-                    <p className="font-extrabold font-display text-sm sm:text-base text-ink">{lang.name}</p>
-                    <p className="text-[11px] text-ink/50 font-medium">Inizia da zero o importa liste</p>
-                  </div>
-                  <span className="text-primary font-bold text-sm">Inizia →</span>
+                  <span className="text-2xl shrink-0" aria-hidden="true">
+                    {lang.flag}
+                  </span>
+                  <span className="flex-1 min-w-0 font-bold break-words">{lang.name}</span>
+                  <ChevronRight className="w-5 h-5 text-muted shrink-0" />
                 </button>
-              ))}
-            </div>
-          </div>
-        </div>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
       )}
 
-      {/* Manual Level Selector Modal */}
+      {/* The level grammar and readings are pitched at */}
       {showLevelModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
-          <div className="bg-surface rounded-3xl p-6 sm:p-7 max-w-md w-full border-2 border-line/40 shadow-2xl space-y-5 relative text-ink">
-            <button
-              type="button"
-              onClick={() => setShowLevelModal(false)}
-              className="absolute top-4 right-4 text-ink/50 hover:text-ink font-bold text-xl cursor-pointer"
-            >
-              ✕
-            </button>
-
-            <div className="space-y-1">
-              <span className="badge-leaf">Livello di Studio</span>
-              <h2 className="text-2xl font-extrabold font-display text-ink">
-                Imposta il tuo livello attivo 🎯
-              </h2>
-              <p className="text-xs sm:text-sm text-ink/75 font-medium">
-                Scegli su cosa basare i contenuti di grammatica e comprensione. Puoi cambiarlo liberamente in qualsiasi momento.
-              </p>
-              {user.currentLevel && (
-                <p className="text-xs font-bold text-primary font-display pt-1">
-                  Ultimo test misurato: {user.currentLevel}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-              {CEFR_LEVEL_DETAILS.map((item) => {
-                const isSelected = user.livelloStudioAttivo === item.level;
-                const isMeasured = user.currentLevel === item.level;
-                return (
+        <Sheet title="A che livello studi" onClose={() => setShowLevelModal(false)}>
+          <p className="text-muted leading-snug">
+            Grammatica, letture e percorso seguono questo livello. Lo cambi quando vuoi.
+            {user.currentLevel ? ` L'ultimo test ti ha dato ${user.currentLevel}.` : ''}
+          </p>
+          <ul className="mt-4 rounded-[20px] border border-edge bg-surface divide-y divide-edge overflow-hidden" role="radiogroup" aria-label="Livello di studio">
+            {CEFR_LEVEL_DETAILS.map((item) => {
+              const isSelected = (user.livelloStudioAttivo || user.currentLevel) === item.level;
+              const isMeasured = user.currentLevel === item.level;
+              return (
+                <li key={item.level}>
                   <button
-                    key={item.level}
                     type="button"
+                    role="radio"
+                    aria-checked={isSelected}
                     onClick={() => {
                       playSound('correct');
-                      if (onUpdateProfile) {
-                        onUpdateProfile({ livelloStudioAttivo: item.level });
-                      }
+                      if (onUpdateProfile) onUpdateProfile({ livelloStudioAttivo: item.level });
                       setShowLevelModal(false);
                     }}
-                    className={`w-full p-3.5 rounded-2xl border-2 flex items-center justify-between transition-all cursor-pointer text-left ${
-                      isSelected
-                        ? 'bg-moss/20 border-line shadow-sm'
-                        : 'bg-ground border-line/20 hover:border-line/50 hover:bg-ground'
-                    }`}
+                    className={`w-full px-4 py-3 flex items-center gap-3.5 text-left cursor-pointer hover:bg-ground ${isSelected ? 'bg-primary/8' : ''}`}
                   >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-11 h-11 rounded-xl flex items-center justify-center font-black text-sm font-display shrink-0 ${
-                          isSelected
-                            ? 'bg-moss text-white'
-                            : 'bg-reward/20 text-reward-ink'
-                        }`}
-                      >
-                        {item.level}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-extrabold text-sm sm:text-base text-ink font-display">
-                            {item.title}
-                          </span>
-                          {isMeasured && (
-                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-primary/20 text-primary">
-                              Test
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-ink/70 font-medium line-clamp-1">
-                          {item.desc}
-                        </p>
-                      </div>
-                    </div>
-
-                    {isSelected && (
-                      <span className="text-xs font-bold text-moss-ink font-display px-2.5 py-1 rounded-full bg-moss/25 border border-line/40">
-                        Attivo ✓
+                    <span
+                      className={`shrink-0 w-11 h-11 rounded-xl flex items-center justify-center font-word text-lg font-bold ${
+                        isSelected ? 'bg-primary text-on-primary' : 'bg-ink/8 text-ink'
+                      }`}
+                    >
+                      {item.level}
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-bold leading-tight">
+                        {item.title}
+                        {isMeasured && <span className="font-medium text-muted">, dal test</span>}
                       </span>
-                    )}
+                      <span className="block text-sm text-muted leading-snug mt-0.5">{item.desc}</span>
+                    </span>
+                    {isSelected && <Check className="w-5 h-5 text-primary shrink-0" strokeWidth={3} />}
                   </button>
-                );
-              })}
-            </div>
-
-            <div className="pt-2 border-t border-line/20 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLevelModal(false);
-                  onOpenLevelTest();
-                }}
-                className="btn-secondary w-full py-3 text-xs sm:text-sm font-bold"
-              >
-                Fai il test di livello adattivo 🎯
-              </button>
-            </div>
-          </div>
-        </div>
+                </li>
+              );
+            })}
+          </ul>
+          <button
+            type="button"
+            onClick={() => {
+              setShowLevelModal(false);
+              onOpenLevelTest();
+            }}
+            className="btn-secondary w-full text-base mt-4 mb-2"
+          >
+            Fai il test di livello
+          </button>
+        </Sheet>
       )}
 
       {/* Tana Manager Modal */}

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeftRight, Star, Volume2, X } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpRight, Lightbulb, Star, Volume2, X } from 'lucide-react';
 import { PhraseDeepDiveResult, TranslationResult, VocabItem, WordDeepDiveResult } from '../types';
 import { getPhraseDeepDive, getWordDeepDive, translateText } from '../services/gemini';
-import { Mascot } from '../mascot/Mascot';
+import { Sheet } from '../ui/Sheet';
 import { VerbFormsTable } from './VerbFormsTable';
 
 interface TranslatorProps {
@@ -272,69 +272,28 @@ export const Translator: React.FC<TranslatorProps> = ({
   const inputLangCode = (directionMode === 'it-en' || (directionMode === 'auto' && detectedSourceLang === nativeLang)) ? `${nativeLang}-${nativeCodeUpper}` : `${targetLang}-${targetCodeUpper}`;
   const outputLangCode = inputLangCode.startsWith(nativeLang) ? `${targetLang}-${targetCodeUpper}` : `${nativeLang}-${nativeCodeUpper}`;
 
-  // Split sentence into words & whitespace for clickable tokens
+  // The searched text as tappable pieces: one per word, or per unit of meaning when the translation found them.
   const renderClickableTokens = (text: string) => {
-    // If backend returned grouped semantic units (phrasal verbs, idioms, fixed collocations)
-    if (currentResult?.unita && Array.isArray(currentResult.unita) && currentResult.unita.length > 0) {
-      return (
-        <div className="flex flex-wrap items-center gap-1.5 py-1">
-          {currentResult.unita.map((unit, idx) => {
-            const clean = unit.trim();
-            if (!clean) return null;
-            const isMultiWord = clean.includes(' ');
-            const isTokenSaved = vocabItems.some((i) => i.term.toLowerCase() === clean.toLowerCase());
-
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => handleWordClick(clean)}
-                className={`inline-flex items-center gap-1.5 font-bold px-3 py-1.5 rounded-xl border shadow-xs transition-all cursor-pointer text-sm sm:text-base ${
-                  isTokenSaved
-                    ? 'bg-primary/20 border-primary text-primary'
-                    : isMultiWord
-                    ? 'bg-ground hover:bg-primary hover:text-on-primary text-ink border-primary/50 ring-1 ring-primary/30'
-                    : 'bg-ground hover:bg-primary hover:text-on-primary text-ink border-line/30'
-                }`}
-                title={isMultiWord ? `Espressione / phrasal verb: tocca per approfondire "${clean}"` : `Tocca per approfondire "${clean}"`}
-              >
-                <span>{clean}</span>
-                {isMultiWord && <span className="text-[10px] opacity-75 select-none font-display">🔗</span>}
-                {isTokenSaved && <span className="text-xs text-primary">★</span>}
-              </button>
-            );
-          })}
-        </div>
-      );
-    }
-
-    // Fallback: split on whitespace
-    const tokens = text.split(/(\s+)/);
+    const units = currentResult?.unita && Array.isArray(currentResult.unita) && currentResult.unita.length > 0 ? currentResult.unita : null;
+    const pieces = units ? units.map((u) => u.trim()) : text.split(/\s+/);
     return (
-      <div className="flex flex-wrap items-center gap-1 py-1">
-        {tokens.map((token, idx) => {
-          if (/^\s+$/.test(token)) {
-            return null;
-          }
-          const clean = token.replace(/[^\w'-]/g, '');
-          if (!clean) return <span key={idx} className="text-ink/60">{token}</span>;
-
-          const isTokenSaved = vocabItems.some((i) => i.term.toLowerCase() === clean.toLowerCase());
-
+      <div className="flex flex-wrap gap-2">
+        {pieces.map((piece, idx) => {
+          const clean = units ? piece : piece.replace(/[^\p{L}\p{N}'-]/gu, '');
+          if (!clean) return null;
+          const isSaved = vocabItems.some((i) => i.term.toLowerCase() === clean.toLowerCase());
           return (
             <button
               key={idx}
               type="button"
               onClick={() => handleWordClick(clean)}
-              className={`inline-flex items-center gap-1 font-bold px-2.5 py-1 rounded-xl border shadow-xs transition-all cursor-pointer text-sm sm:text-base ${
-                isTokenSaved
-                  ? 'bg-primary/20 border-primary text-primary'
-                  : 'bg-ground hover:bg-primary hover:text-on-primary text-ink border-line/30'
+              lang={inputLangCode.slice(0, 2)}
+              className={`max-w-full min-h-11 px-3.5 py-2 rounded-xl border-[1.5px] font-word text-lg font-semibold leading-tight text-left break-words cursor-pointer inline-flex items-center gap-1.5 active:translate-y-[2px] active:shadow-none transition-[transform,box-shadow] ${
+                isSaved ? 'bg-reward-soft border-reward text-ink' : 'bg-surface border-edge text-ink shadow-[0_2px_0_var(--edge)] hover:border-primary/60'
               }`}
-              title={`Tocca per approfondire "${clean}"`}
             >
-              <span>{token}</span>
-              {isTokenSaved && <span className="text-xs text-primary">★</span>}
+              {isSaved && <Star className="w-4 h-4 shrink-0 text-reward" fill="currentColor" aria-label="Nella tana" />}
+              <span className="min-w-0">{clean}</span>
             </button>
           );
         })}
@@ -342,8 +301,51 @@ export const Translator: React.FC<TranslatorProps> = ({
     );
   };
 
+  const speakButton = (text: string, lang: string, label: string) =>
+    hasSpeech ? (
+      <button type="button" onClick={() => speakText(text, lang)} className="shrink-0 w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer" aria-label={label}>
+        <Volume2 className="w-[1.1rem] h-[1.1rem]" />
+      </button>
+    ) : null;
+
+  const examples = (list: { en: string; it: string }[]) => (
+    <ul className="rounded-[20px] border border-edge bg-surface divide-y divide-edge overflow-hidden">
+      {list.map((ex, idx) => (
+        <li key={idx} className="flex items-center gap-2 pl-4 pr-2 py-2.5">
+          <div className="flex-1 min-w-0">
+            <p className="font-word text-lg leading-snug break-words">{ex.en}</p>
+            <p className="text-sm text-muted leading-snug break-words">{ex.it}</p>
+          </div>
+          {speakButton(ex.en, 'en-US', 'Ascolta la frase')}
+        </li>
+      ))}
+    </ul>
+  );
+
+  const saveButton = (saved: boolean, bouncing: boolean, onClick: () => void) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full h-12 rounded-2xl border-[1.5px] font-bold flex items-center justify-center gap-2 cursor-pointer transition-transform ${
+        saved ? 'bg-reward border-reward text-on-reward' : 'bg-surface border-edge text-ink shadow-[0_3px_0_var(--edge)] active:translate-y-[3px] active:shadow-none'
+      } ${bouncing ? 'scale-105' : 'scale-100'}`}
+    >
+      <Star className="w-5 h-5" fill={saved ? 'currentColor' : 'none'} />
+      {saved ? 'Nella tana, tocca per togliere' : 'Salva nella tana'}
+    </button>
+  );
+
+  const waiting = (label: string) => (
+    <div className="flex items-center gap-3 py-8" role="status">
+      <span className="w-6 h-6 border-[3px] border-primary border-t-transparent rounded-full animate-spin" />
+      <p className="font-bold">{label}</p>
+    </div>
+  );
+
+  const sectionTitle = 'text-sm font-bold text-muted mb-2';
+
   return (
-    <div className="space-y-4 text-ink">
+    <div className="space-y-4 text-ink lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0 lg:*:col-span-2">
       {/* Direction */}
       <div className="flex items-center gap-2.5">
         <span className="flex-1 h-12 rounded-2xl bg-surface border-[1.5px] border-edge flex items-center justify-center font-bold">
@@ -363,7 +365,7 @@ export const Translator: React.FC<TranslatorProps> = ({
       </div>
 
       {/* What to translate: as much room as the screen allows */}
-      <div className="bg-surface rounded-[24px] border-[1.5px] border-edge focus-within:border-primary transition-colors p-5 shadow-card">
+      <div className="bg-surface rounded-[24px] border-[1.5px] border-edge focus-within:border-primary transition-colors p-5 shadow-card lg:col-span-1! lg:flex lg:flex-col">
         <textarea
           value={query}
           onChange={(e) => {
@@ -377,7 +379,7 @@ export const Translator: React.FC<TranslatorProps> = ({
           rows={4}
           lang={inputLangCode.slice(0, 2)}
           autoCapitalize="none"
-          className="w-full min-h-[8.5rem] bg-transparent text-ink placeholder:text-ink/35 font-word font-medium text-[1.6rem] leading-snug outline-none resize-none"
+          className="w-full min-h-[8.5rem] lg:flex-1 lg:min-h-[12rem] bg-transparent text-ink placeholder:text-ink/35 font-word font-medium text-[1.6rem] leading-snug outline-none resize-none"
         />
         <div className="flex items-center justify-between gap-2 mt-2">
           <div className="flex items-center gap-1.5">
@@ -418,7 +420,7 @@ export const Translator: React.FC<TranslatorProps> = ({
       </div>
 
       {/* The translation */}
-      <div className="bg-primary text-on-primary rounded-[24px] p-5 min-h-[11rem] flex flex-col shadow-[0_4px_0_var(--primary-deep)]">
+      <div className="bg-primary text-on-primary rounded-[24px] p-5 min-h-[11rem] flex flex-col shadow-[0_4px_0_var(--primary-deep)] lg:col-span-1!">
         {isTranslating ? (
           <div className="flex-1 flex items-center gap-3">
             <span className="w-6 h-6 border-[3px] border-current border-t-transparent rounded-full animate-spin" />
@@ -470,472 +472,197 @@ export const Translator: React.FC<TranslatorProps> = ({
         )}
       </div>
 
-      {/* DETAILS BELOW PANELS (Word Tokens, Alternatives, Deep Dive) */}
+      {/* Under the translation: the text word by word, other ways to say it, a closer look */}
       {currentResult && !isTranslating && (
-        <div className="space-y-4 bg-surface rounded-[24px] border border-edge p-5 shadow-card">
-          {/* Original Searched Phrase with Clickable Tokens */}
-          <div>
-            <p className="text-xs font-bold text-moss-ink mb-1 font-display">
-              Frase cercata <span className="text-[11px] font-normal text-ink/60">(tocca ogni parola per approfondirla)</span>:
-            </p>
-            <div className="leading-relaxed py-1">{renderClickableTokens(searchedText)}</div>
-          </div>
+        <div className="space-y-6 pt-2">
+          <section>
+            <h2 className={sectionTitle}>Tocca una parola per saperne di più</h2>
+            {renderClickableTokens(searchedText)}
+          </section>
 
-          {/* Alternative Translations */}
           {currentResult.alternative && currentResult.alternative.length > 0 && (
-            <div>
-              <p className="text-xs font-bold text-moss-ink mb-1.5 font-display">Alternative d'uso:</p>
-              <div className="flex flex-wrap gap-2">
+            <section>
+              <h2 className={sectionTitle}>Si può dire anche</h2>
+              <ul className="rounded-[20px] border border-edge bg-surface divide-y divide-edge overflow-hidden shadow-card">
                 {currentResult.alternative.map((alt, i) => (
-                  <span
-                    key={i}
-                    className="bg-ground text-ink text-xs sm:text-sm font-medium px-3 py-1 rounded-full border border-line/30 shadow-xs flex items-center gap-1.5"
-                  >
-                    <span>{alt}</span>
-                    {hasSpeech && (
-                      <button
-                        type="button"
-                        onClick={() => speakText(alt, outputLangCode)}
-                        className="text-ink/50 hover:text-primary text-xs cursor-pointer"
-                        title="Ascolta alternativa"
-                      >
-                        🔊
-                      </button>
-                    )}
-                  </span>
+                  <li key={i} className="flex items-center gap-2 pl-4 pr-2 py-2">
+                    <p className="flex-1 min-w-0 font-word text-lg leading-snug break-words" lang={outputLangCode.slice(0, 2)}>
+                      {alt}
+                    </p>
+                    {speakButton(alt, outputLangCode, 'Ascolta questa alternativa')}
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </section>
           )}
 
-          {/* Deep Dive Action for Full Expression */}
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={handlePhraseDeepDiveClick}
-              className="inline-flex items-center gap-2 bg-ground hover:bg-moss hover:text-on-moss text-moss-ink border-2 border-line/30 text-xs sm:text-sm font-bold font-display px-4 py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
-            >
-              <span>💡</span>
-              <span>Approfondisci questa espressione</span>
-            </button>
-          </div>
+          <button type="button" onClick={handlePhraseDeepDiveClick} className="btn-secondary w-full text-base flex items-center justify-center gap-2">
+            <Lightbulb className="w-5 h-5" />
+            Spiegami tutta la frase
+          </button>
         </div>
       )}
 
-      {/* Recent Search History */}
+      {/* What was looked up lately */}
       {recentQueries.length > 0 && !currentResult && !isTranslating && (
-        <div className="pt-1">
-          <p className="text-xs font-bold text-moss-ink mb-2 font-display flex items-center gap-1.5">
-            <span>🕒</span> Ricerche recenti nel traduttore:
-          </p>
+        <section className="pt-2">
+          <h2 className={sectionTitle}>Cercate di recente</h2>
           <div className="flex flex-wrap gap-2">
             {recentQueries.map((q, idx) => {
               const isSavedInTana = vocabItems.some((i) => i.term.toLowerCase() === q.toLowerCase());
               return (
                 <button
                   key={idx}
+                  type="button"
                   onClick={() => {
                     setQuery(q);
                     handleSearchSubmit(q);
                   }}
-                  className="bg-ground hover:bg-surface text-ink text-xs font-semibold px-3 py-1.5 rounded-xl border border-line/30 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  className="max-w-full min-h-11 px-3.5 py-2 rounded-full border border-edge bg-surface text-left font-medium leading-tight break-words cursor-pointer inline-flex items-center gap-1.5 hover:border-primary/60"
                 >
-                  <span>{q}</span>
-                  {isSavedInTana && <span className="text-primary text-xs">★</span>}
+                  {isSavedInTana && <Star className="w-4 h-4 shrink-0 text-reward" fill="currentColor" aria-label="Nella tana" />}
+                  <span className="min-w-0 line-clamp-2">{q}</span>
                 </button>
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Word Deep Dive Modal / Bottom Sheet */}
+      {/* A closer look at one word */}
       {selectedWord && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
-          <div className="bg-surface w-full max-w-lg rounded-t-3xl sm:rounded-3xl border-2 border-line/40 p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-4 text-ink">
-            {/* Header */}
-            <div className="flex items-start justify-between border-b border-line/20 pb-3">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-ground rounded-full border-2 border-line/40 p-0.5 flex items-center justify-center overflow-hidden">
-                  <Mascot pose="reading" size={44} />
-                </div>
-                <div>
-                  <span className="text-xs font-extrabold text-primary uppercase tracking-wider font-display">
-                    Approfondimento Parola
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-2xl font-black font-display text-ink">{selectedWord}</h3>
-                    {hasSpeech && (
-                      <button
-                        type="button"
-                        onClick={() => speakText(selectedWord, 'en-US')}
-                        className="text-lg text-primary hover:scale-110 cursor-pointer transition-all"
-                        title="Ascolta pronuncia parola"
-                      >
-                        🔊
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedWord(null)}
-                className="text-ink/50 hover:text-ink text-xl font-bold p-1 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Content Loading */}
-            {isLoadingDeepDive ? (
-              <div className="flex items-center justify-center py-8 gap-3">
-                <div className="w-6 h-6 border-3 border-primary border-t-transparent rounded-full animate-spin" />
-                <span className="text-sm font-bold text-ink font-display">
-                  Caricamento definizione ed esempi...
-                </span>
-              </div>
-            ) : deepDiveData ? (
-              <div className="space-y-4">
-                {/* Base Form Info Row (if conjugated/inflected form) */}
-                {deepDiveData.formaBase && deepDiveData.formaBase.parola && (
-                  <div className="bg-ground p-3.5 rounded-2xl border border-primary/50 flex items-center justify-between gap-3 animate-fade-in shadow-xs">
-                    <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-sm text-ink leading-relaxed">
-                      <span className="text-base select-none">🔤</span>
-                      <span className="font-extrabold text-primary">{selectedWord}</span>
-                      <span className="text-ink/85 font-medium">
-                        {(() => {
-                          const rel = (deepDiveData.formaBase.relazione || 'forma di').trim();
-                          let cleanRel = rel.replace(/^è\s+/i, '');
-                          if (!/^(il|la|lo|l'|i|gli|le|un|una|uno)\s+/i.test(cleanRel)) {
-                            const isFeminine = /^(terza|forma|declinazione|coniugazione)\b/i.test(cleanRel);
-                            cleanRel = `${isFeminine ? 'la' : 'il'} ${cleanRel}`;
-                          }
-                          return `è ${cleanRel}`;
-                        })()}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleWordClick(deepDiveData.formaBase!.parola)}
-                        className="inline-flex items-center gap-1 font-bold text-primary hover:underline cursor-pointer bg-primary/20 hover:bg-primary/30 px-2.5 py-1 rounded-xl border border-primary/40 transition-all ml-1"
-                        title={`Apri approfondimento per la forma base "${deepDiveData.formaBase.parola}"`}
-                      >
-                        <span className="font-black underline underline-offset-2">{deepDiveData.formaBase.parola}</span>
-                        {deepDiveData.formaBase.traduzione && (
-                          <span className="text-moss-ink font-normal">({deepDiveData.formaBase.traduzione})</span>
-                        )}
-                        <span className="text-xs">↗</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Verb Forms Table (if verb: regular or irregular) */}
-                {(deepDiveData.tipoVerbo || deepDiveData.formeVerbali) && (
-                  <VerbFormsTable
-                    tipoVerbo={deepDiveData.tipoVerbo}
-                    forms={deepDiveData.formeVerbali}
-                    formaBase={deepDiveData.formaBase}
-                    currentWord={selectedWord}
-                    onSelectForm={(word) => handleWordClick(word)}
-                  />
-                )}
-
-                {/* Distinct Meanings (Disambiguation for Phrasal Verbs / Polysemous words searched standalone) */}
-                {deepDiveData.significati && deepDiveData.significati.length > 0 && (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-black text-primary uppercase font-display tracking-wider">
-                        📚 Significati e sfumature ({deepDiveData.significati.length})
-                      </span>
-                    </div>
-                    <div className="space-y-2.5">
-                      {deepDiveData.significati.map((item, sIdx) => (
-                        <div
-                          key={sIdx}
-                          className="bg-ground p-3.5 rounded-2xl border border-line/35 space-y-2 shadow-xs"
-                        >
-                          <div className="flex items-start gap-2.5">
-                            <span className="w-6 h-6 rounded-full bg-primary/20 text-primary border border-primary/40 text-xs font-black flex items-center justify-center shrink-0 font-display">
-                              {sIdx + 1}
-                            </span>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="text-sm sm:text-base font-black text-ink font-display">
-                                  {item.traduzione}
-                                </span>
-                                {item.contesto && (
-                                  <span className="text-[11px] font-bold text-moss-ink bg-surface px-2 py-0.5 rounded-md border border-line/30">
-                                    {item.contesto}
-                                  </span>
-                                )}
-                              </div>
-                              {item.spiegazione && (
-                                <p className="text-xs text-ink/80 font-medium mt-1 leading-relaxed">
-                                  {item.spiegazione}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-
-                          {item.esempio && (
-                            <div className="bg-ground p-2.5 rounded-xl border border-line/20 text-xs space-y-0.5 ml-8">
-                              <div className="flex items-center justify-between gap-1.5">
-                                <p className="font-bold text-ink">"{item.esempio}"</p>
-                                {hasSpeech && (
-                                  <button
-                                    type="button"
-                                    onClick={() => speakText(item.esempio, 'en-US')}
-                                    className="text-xs text-primary hover:scale-110 cursor-pointer transition-all shrink-0"
-                                    title="Ascolta esempio"
-                                  >
-                                    🔊
-                                  </button>
-                                )}
-                              </div>
-                              {item.esempioTraduzione && (
-                                <p className="text-ink/60 italic">"{item.esempioTraduzione}"</p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Word Star Save Toggle Bar */}
-                <div className="bg-ground p-3.5 rounded-2xl border border-line/30 flex items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <span className="text-xs font-bold text-moss-ink uppercase font-display">
-                      Definizione
-                    </span>
-                    <p className="text-sm sm:text-base font-semibold text-ink">
-                      {deepDiveData.definizione}
-                    </p>
-                  </div>
-
-                  {/* Word Star button */}
-                  <button
-                    onClick={toggleWordStar}
-                    className={`p-2.5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col items-center justify-center shrink-0 ${
-                      savedWordItem
-                        ? 'bg-primary/20 border-primary text-primary'
-                        : 'bg-surface border-line/30 text-ink/40 hover:border-primary hover:text-primary'
-                    } ${animateWordStar ? 'scale-125' : 'scale-100'}`}
-                    title={savedWordItem ? 'Rimuovi dalla tana' : 'Salva in tana'}
-                  >
-                    <span className="text-2xl leading-none">{savedWordItem ? '★' : '☆'}</span>
-                    <span className="text-[10px] font-bold font-display mt-0.5">
-                      {savedWordItem ? 'In tana' : 'Salva'}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Usage Note */}
-                {deepDiveData.nota_uso && (
-                  <div className="bg-ground p-3.5 rounded-2xl border border-reward/40 space-y-1">
-                    <span className="text-xs font-black text-reward-ink uppercase font-display">
-                      Nota d'uso / Registro
-                    </span>
-                    <p className="text-xs sm:text-sm text-ink/85 font-medium leading-relaxed">
-                      {deepDiveData.nota_uso}
-                    </p>
-                  </div>
-                )}
-
-                {/* Example Sentences */}
-                {deepDiveData.esempi && deepDiveData.esempi.length > 0 && (
-                  <div className="space-y-2">
-                    <span className="text-xs font-bold text-moss-ink uppercase font-display">
-                      Frasi di esempio
-                    </span>
-                    <div className="space-y-2">
-                      {deepDiveData.esempi.map((ex, idx) => (
-                        <div key={idx} className="bg-ground p-3 rounded-xl border border-line/30 text-xs sm:text-sm space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="font-semibold text-ink">"{ex.en}"</p>
-                            {hasSpeech && (
-                              <button
-                                type="button"
-                                onClick={() => speakText(ex.en, 'en-US')}
-                                className="text-xs text-primary cursor-pointer hover:scale-110 transition-all shrink-0"
-                                title="Ascolta frase"
-                              >
-                                🔊
-                              </button>
-                            )}
-                          </div>
-                          <p className="text-ink/60 italic">"{ex.it}"</p>
-                        </div>
-                      ))}
-                    </div>
-
-                    <p className="text-[11px] text-ink/40 italic pt-1">
-                      * Le frasi di esempio sono generate per mostrare l'uso nel contesto.
-                    </p>
-                  </div>
-                )}
-              </div>
-            ) : null}
-
-            {/* Close Button */}
-            <button
-              onClick={() => setSelectedWord(null)}
-              className="w-full btn-zucca py-3 text-sm font-bold mt-2"
-            >
-              Chiudi
-            </button>
+        <Sheet title="La parola da vicino" onClose={() => setSelectedWord(null)}>
+          <div className="flex items-start gap-3">
+            <p className="flex-1 min-w-0 font-word text-[2rem] leading-tight font-semibold break-words" lang="en">
+              {selectedWord}
+            </p>
+            {speakButton(selectedWord, 'en-US', 'Ascolta la parola')}
           </div>
-        </div>
+
+          {isLoadingDeepDive ? (
+            waiting('Cerco significati ed esempi…')
+          ) : deepDiveData && (deepDiveData.definizione || deepDiveData.significati?.length || deepDiveData.esempi?.length) ? (
+            <div className="space-y-5 mt-2 pb-2">
+              {deepDiveData.definizione && <p className="text-lg leading-snug">{deepDiveData.definizione}</p>}
+
+              {saveButton(Boolean(savedWordItem), animateWordStar, toggleWordStar)}
+
+              {deepDiveData.tipoVerbo !== 'regolare' && deepDiveData.formaBase && deepDiveData.formaBase.parola && deepDiveData.formaBase.parola.toLowerCase() !== selectedWord.toLowerCase() && (
+                <button
+                  type="button"
+                  onClick={() => handleWordClick(deepDiveData.formaBase!.parola)}
+                  className="w-full rounded-2xl bg-primary/8 px-4 py-3 flex items-center gap-3 text-left cursor-pointer"
+                >
+                  <span className="flex-1 min-w-0 leading-snug">
+                    <span className="block text-sm text-muted">{(deepDiveData.formaBase.relazione || 'Forma di').replace(/^è\s+/i, '').replace(/^./, (c) => c.toUpperCase())}</span>
+                    <span className="font-word text-lg font-semibold break-words">{deepDiveData.formaBase.parola}</span>
+                    {deepDiveData.formaBase.traduzione && <span className="text-muted">, {deepDiveData.formaBase.traduzione}</span>}
+                  </span>
+                  <ArrowUpRight className="w-5 h-5 text-primary shrink-0" />
+                </button>
+              )}
+
+              {(deepDiveData.tipoVerbo || deepDiveData.formeVerbali) && (
+                <VerbFormsTable
+                  tipoVerbo={deepDiveData.tipoVerbo}
+                  forms={deepDiveData.formeVerbali}
+                  formaBase={deepDiveData.formaBase}
+                  currentWord={selectedWord}
+                  onSelectForm={(word) => handleWordClick(word)}
+                />
+              )}
+
+              {deepDiveData.significati && deepDiveData.significati.length > 0 && (
+                <section>
+                  <h3 className={sectionTitle}>{deepDiveData.significati.length === 1 ? 'Significato' : `${deepDiveData.significati.length} significati`}</h3>
+                  <ol className="rounded-[20px] border border-edge bg-surface divide-y divide-edge overflow-hidden">
+                    {deepDiveData.significati.map((item, sIdx) => (
+                      <li key={sIdx} className="px-4 py-3">
+                        <div className="flex items-baseline gap-x-2 gap-y-0.5 flex-wrap">
+                          <p className="font-bold text-lg leading-snug break-words">{item.traduzione}</p>
+                          {item.contesto && <p className="text-sm text-muted">{item.contesto}</p>}
+                        </div>
+                        {item.spiegazione && <p className="text-sm leading-snug mt-1">{item.spiegazione}</p>}
+                        {item.esempio && (
+                          <div className="flex items-center gap-2 mt-2 border-l-[3px] border-primary/30 pl-3">
+                            <div className="flex-1 min-w-0">
+                              <p className="font-word leading-snug break-words">{item.esempio}</p>
+                              {item.esempioTraduzione && <p className="text-sm text-muted leading-snug break-words">{item.esempioTraduzione}</p>}
+                            </div>
+                            {speakButton(item.esempio, 'en-US', "Ascolta l'esempio")}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
+
+              {deepDiveData.nota_uso && (
+                <section className="rounded-2xl bg-reward-soft px-4 py-3">
+                  <h3 className="text-sm font-bold">Come si usa</h3>
+                  <p className="leading-snug mt-0.5">{deepDiveData.nota_uso}</p>
+                </section>
+              )}
+
+              {deepDiveData.esempi && deepDiveData.esempi.length > 0 && (
+                <section>
+                  <h3 className={sectionTitle}>Esempi</h3>
+                  {examples(deepDiveData.esempi)}
+                </section>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4 mt-3 pb-2">
+              <p className="text-muted leading-snug">Non sono riuscito a trovare altro su questa parola. Controlla la connessione e riprova.</p>
+              {saveButton(Boolean(savedWordItem), animateWordStar, toggleWordStar)}
+            </div>
+          )}
+        </Sheet>
       )}
 
-      {/* Phrase Deep Dive Modal / Bottom Sheet */}
+      {/* A closer look at the whole sentence */}
       {selectedPhrase && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4 animate-in fade-in">
-          <div className="bg-surface w-full max-w-lg rounded-t-3xl sm:rounded-3xl border-2 border-line/40 p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom-4 text-ink">
-            {/* Header */}
-            <div className="flex items-start justify-between border-b border-line/20 pb-3">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-ground rounded-full border-2 border-line/40 p-0.5 flex items-center justify-center overflow-hidden">
-                  <Mascot pose="reading" size={44} />
-                </div>
-                <div>
-                  <span className="text-xs font-extrabold text-primary uppercase tracking-wider font-display">
-                    Approfondimento Espressione
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-xl sm:text-2xl font-black font-display text-ink">{selectedPhrase}</h3>
-                    {hasSpeech && (
-                      <button
-                        type="button"
-                        onClick={() => speakText(selectedPhrase, inputLangCode)}
-                        className="text-lg text-primary hover:scale-110 cursor-pointer transition-all"
-                        title="Ascolta frase"
-                      >
-                        🔊
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedPhrase(null)}
-                className="text-ink/50 hover:text-ink text-xl font-bold p-1 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Content Loading */}
-            {isLoadingPhraseDeepDive ? (
-              <div className="flex items-center justify-center py-8 gap-3">
-                <div className="w-6 h-6 border-3 border-primary border-t-transparent rounded-full animate-spin" />
-                <span className="text-sm font-bold text-ink font-display">
-                  Analisi dell'espressione e contesto reale...
-                </span>
-              </div>
-            ) : phraseDeepDiveData ? (
-              <div className="space-y-4">
-                {/* Phrase Badge & Main Star Save Toggle Bar */}
-                <div className="bg-ground p-3.5 rounded-2xl border border-line/30 flex items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <span className={`inline-block text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full font-display ${
-                      phraseDeepDiveData.tipo === 'idiomatico'
-                        ? 'bg-primary/20 text-primary'
-                        : 'bg-moss/20 text-moss-ink'
-                    }`}>
-                      {phraseDeepDiveData.tipo === 'idiomatico' ? '✨ Espressione Idiomatica / Modo di dire' : '📖 Frase Letterale'}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm sm:text-base font-bold text-ink">
-                        {currentResult?.traduzione_principale || selectedPhrase}
-                      </p>
-                      {hasSpeech && currentResult?.traduzione_principale && (
-                        <button
-                          type="button"
-                          onClick={() => speakText(currentResult.traduzione_principale, outputLangCode)}
-                          className="text-sm text-primary cursor-pointer hover:scale-110 transition-all"
-                          title="Ascolta traduzione"
-                        >
-                          🔊
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Toggle Main Star Button */}
-                  <button
-                    onClick={toggleMainStar}
-                    className={`p-2.5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col items-center justify-center shrink-0 ${
-                      savedMainItem
-                        ? 'bg-primary/20 border-primary text-primary'
-                        : 'bg-surface border-line/30 text-ink/40 hover:border-primary hover:text-primary'
-                    } ${animateMainStar ? 'scale-125' : 'scale-100'}`}
-                    title={savedMainItem ? 'Rimuovi dalla tana' : 'Salva in tana'}
-                  >
-                    <span className="text-2xl leading-none">{savedMainItem ? '★' : '☆'}</span>
-                    <span className="text-[10px] font-bold font-display mt-0.5">
-                      {savedMainItem ? 'In tana' : 'Salva'}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Usage Note / Quando si usa */}
-                {phraseDeepDiveData.quando_si_usa && (
-                  <div className="bg-ground p-3.5 rounded-2xl border border-reward/40 space-y-1">
-                    <span className="text-xs font-black text-reward-ink uppercase font-display">
-                      Quando e come si usa (Contesto e Registro)
-                    </span>
-                    <p className="text-xs sm:text-sm text-ink/85 font-medium leading-relaxed">
-                      {phraseDeepDiveData.quando_si_usa}
-                    </p>
-                  </div>
-                )}
-
-                {/* Example Sentences */}
-                {phraseDeepDiveData.esempi && phraseDeepDiveData.esempi.length > 0 && (
-                  <div className="space-y-2">
-                    <span className="text-xs font-bold text-moss-ink uppercase font-display">
-                      Frasi di esempio reali
-                    </span>
-                    <div className="space-y-2">
-                      {phraseDeepDiveData.esempi.map((ex, idx) => (
-                        <div key={idx} className="bg-ground p-3 rounded-xl border border-line/30 text-xs sm:text-sm space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="font-semibold text-ink">"{ex.en}"</p>
-                            {hasSpeech && (
-                              <button
-                                type="button"
-                                onClick={() => speakText(ex.en, 'en-US')}
-                                className="text-xs text-primary cursor-pointer hover:scale-110 transition-all shrink-0"
-                                title="Ascolta frase"
-                              >
-                                🔊
-                              </button>
-                            )}
-                          </div>
-                          <p className="text-ink/60 italic">"{ex.it}"</p>
-                        </div>
-                      ))}
-                    </div>
-
-                    <p className="text-[11px] text-ink/40 italic pt-1">
-                      * Le frasi di esempio mostrano l'uso reale dell'espressione in contesto.
-                    </p>
-                  </div>
-                )}
-              </div>
-            ) : null}
-
-            {/* Close Button */}
-            <button
-              onClick={() => setSelectedPhrase(null)}
-              className="w-full btn-zucca py-3 text-sm font-bold mt-2"
-            >
-              Chiudi
-            </button>
+        <Sheet title="La frase da vicino" onClose={() => setSelectedPhrase(null)}>
+          <div className="flex items-start gap-3">
+            <p className="flex-1 min-w-0 font-word text-2xl leading-snug font-semibold break-words" lang={inputLangCode.slice(0, 2)}>
+              {selectedPhrase}
+            </p>
+            {speakButton(selectedPhrase, inputLangCode, 'Ascolta la frase')}
           </div>
-        </div>
+
+          {isLoadingPhraseDeepDive ? (
+            waiting('Guardo come si usa…')
+          ) : phraseDeepDiveData ? (
+            <div className="space-y-5 mt-2 pb-2">
+              <div>
+                <p className="text-sm font-bold text-muted">{phraseDeepDiveData.tipo === 'idiomatico' ? 'Modo di dire' : 'Frase letterale'}</p>
+                <div className="flex items-center gap-2">
+                  <p className="flex-1 min-w-0 text-lg leading-snug break-words">{currentResult?.traduzione_principale || selectedPhrase}</p>
+                  {currentResult?.traduzione_principale && speakButton(currentResult.traduzione_principale, outputLangCode, 'Ascolta la traduzione')}
+                </div>
+              </div>
+
+              {saveButton(Boolean(savedMainItem), animateMainStar, toggleMainStar)}
+
+              {phraseDeepDiveData.quando_si_usa && (
+                <section className="rounded-2xl bg-reward-soft px-4 py-3">
+                  <h3 className="text-sm font-bold">Quando si usa</h3>
+                  <p className="leading-snug mt-0.5">{phraseDeepDiveData.quando_si_usa}</p>
+                </section>
+              )}
+
+              {phraseDeepDiveData.esempi && phraseDeepDiveData.esempi.length > 0 && (
+                <section>
+                  <h3 className={sectionTitle}>Esempi</h3>
+                  {examples(phraseDeepDiveData.esempi)}
+                </section>
+              )}
+            </div>
+          ) : (
+            <p className="py-6 text-muted">Non sono riuscito a spiegare questa frase. Controlla la connessione e riprova.</p>
+          )}
+        </Sheet>
       )}
     </div>
   );

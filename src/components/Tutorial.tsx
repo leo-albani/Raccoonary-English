@@ -47,7 +47,7 @@ export const Tutorial: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       ) : (
         <div className="absolute inset-0 bg-[rgba(10,16,30,0.72)]" />
       )}
-      <div className="absolute inset-x-0 bottom-24 px-5 pb-[env(safe-area-inset-bottom)]">
+      <div className="absolute inset-x-0 bottom-24 px-5 pb-[env(safe-area-inset-bottom)] md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:left-[var(--side)]">
         <div key={step} className="max-w-md mx-auto bg-surface text-ink rounded-[24px] shadow-float p-5 animate-rise">
           <div className="flex items-center gap-3">
             <Mascot pose={last ? 'happy' : 'greeting'} size={64} disableEntrance className="shrink-0" />

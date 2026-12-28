@@ -306,8 +306,8 @@ export const Pronunciation: React.FC<PronunciationProps> = ({
     const passed = (Object.values(scores) as number[]).filter((s) => s >= PASS_SCORE).length;
     const toRedo = pool.filter((p) => (scores[p.id] ?? 0) < PASS_SCORE);
     return (
-      <div className="max-w-xl mx-auto pb-10">
-        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+      <div className="page pb-10">
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center md:rounded-[28px] md:mt-5 md:pt-6">
           <Mascot pose="happy" size={150} variant="blend" className="mx-auto" />
           <h1 className="text-[1.75rem] leading-tight font-bold mt-1">Sessione finita</h1>
           <p className="opacity-75 mt-1">
@@ -372,7 +372,7 @@ export const Pronunciation: React.FC<PronunciationProps> = ({
   const wordSize = practiceText.length <= 14 ? 'text-[2.5rem]' : practiceText.length <= 32 ? 'text-3xl' : 'text-2xl';
 
   return (
-    <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),1.25rem)]">
+    <div className="stage pb-[max(env(safe-area-inset-bottom),1.25rem)]">
       <div className="flex items-center gap-3 h-12">
         <button
           type="button"

@@ -249,7 +249,7 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
   };
 
   return (
-    <div className="max-w-xl mx-auto pb-32 select-none" onClick={() => setSelected(null)}>
+    <div className="page pb-32 select-none" onClick={() => setSelected(null)}>
       {/* Numbers that matter, always in view */}
       <div className="sticky top-0 z-20 bg-ground/95 backdrop-blur px-5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3">
         <div className="flex items-center justify-between gap-2 text-sm font-bold tabular-nums">

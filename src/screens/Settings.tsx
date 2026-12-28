@@ -261,9 +261,9 @@ export const Settings: React.FC<SettingsProps> = ({
   );
 
   return (
-    <div className="max-w-xl mx-auto pb-28">
+    <div className="page lg:max-w-5xl lg:px-3 pb-28">
       {/* Who you are and how far you have come */}
-      <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-5 pt-[max(env(safe-area-inset-top),1.25rem)]">
+      <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-5 pt-[max(env(safe-area-inset-top),1.25rem)] md:rounded-[28px] md:mt-5 md:pt-6">
         <div className="flex items-center gap-4">
           {currentUser?.photoURL ? (
             <img src={currentUser.photoURL} alt="" className="w-[4.5rem] h-[4.5rem] rounded-full border-[3px] border-white object-cover shrink-0" referrerPolicy="no-referrer" />
@@ -298,7 +298,7 @@ export const Settings: React.FC<SettingsProps> = ({
         </dl>
       </header>
 
-      <div className="px-5 mt-6 space-y-7">
+      <div className="px-5 mt-6 space-y-7 lg:block lg:columns-2 lg:gap-8 lg:space-y-0 lg:*:mb-7 lg:*:break-inside-avoid">
         <section>
           <h2 className={heading}>Tu</h2>
           <div className={group}>

@@ -156,6 +156,22 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
     if (!locked && (exercise.kind === 'gap' || exercise.kind === 'write')) inputRef.current?.focus({ preventScroll: true });
   }, [exercise, locked]);
 
+  // With a keyboard, the number keys pick an answer.
+  useEffect(() => {
+    if (locked || exercise.kind !== 'choice' || !exercise.options) return;
+    const options = exercise.options;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= options.length) {
+        e.preventDefault();
+        answerChoice(options[n - 1]);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   useEffect(() => {
     if (!locked) return;
     const onKey = (e: KeyboardEvent) => {
@@ -263,7 +279,7 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
   const gapParts = exercise.kind === 'gap' ? exercise.prompt.split(/_{2,}/) : [];
 
   return (
-    <div className="flex-1 flex flex-col pt-6 pb-[max(env(safe-area-inset-bottom),1.25rem)] animate-screen">
+    <div className="flex-1 flex flex-col pt-6 short:pt-3 pb-[max(env(safe-area-inset-bottom),1.25rem)] short:pb-[max(env(safe-area-inset-bottom),0.75rem)] animate-screen">
       <p className="text-sm font-bold text-muted">{exercise.instruction}</p>
 
       {/* Question */}
@@ -313,11 +329,11 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
       {exercise.kind === 'choice' && exercise.options && (
         <>
           <div className="flex-1 flex flex-col justify-end py-4 min-h-4">{feedback}</div>
-          <div className="space-y-2.5">
-            {exercise.options.map((option) => {
+          <div className="space-y-2.5 short:space-y-2">
+            {exercise.options.map((option, optionIndex) => {
               const isAnswer = sameSentence(option, exercise.answer);
               const isChosen = chosen === option;
-              let style = 'bg-surface border-edge text-ink shadow-[0_3px_0_var(--edge)] active:translate-y-[3px] active:shadow-none';
+              let style = 'bg-surface border-edge text-ink shadow-[0_3px_0_var(--edge)] hover:border-primary/60 active:translate-y-[3px] active:shadow-none';
               if (locked) {
                 if (isAnswer) style = 'bg-ok-soft border-ok text-ok-ink';
                 else if (isChosen) style = 'bg-bad-soft border-bad text-bad-ink animate-shake';
@@ -330,10 +346,15 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
                   disabled={locked}
                   onClick={() => answerChoice(option)}
                   lang={exercise.nativeOptions ? undefined : lang}
-                  className={`w-full min-h-[3.5rem] px-4 py-3 rounded-2xl border-[1.5px] text-left text-lg leading-snug flex items-center gap-3 cursor-pointer transition-[transform,box-shadow,opacity] ${
+                  className={`w-full min-h-[3.5rem] short:min-h-12 px-4 py-3 short:py-2 rounded-2xl border-[1.5px] text-left text-lg leading-snug flex items-center gap-3 cursor-pointer transition-[transform,box-shadow,opacity] ${
                     exercise.nativeOptions ? 'font-medium' : 'font-word font-semibold'
                   } ${style}`}
                 >
+                  {!locked && (
+                    <span className="hidden desk:flex shrink-0 w-6 h-6 rounded-md border border-edge text-xs font-bold text-muted items-center justify-center font-sans" aria-hidden="true">
+                      {optionIndex + 1}
+                    </span>
+                  )}
                   <span className="flex-1 min-w-0 break-words">{option}</span>
                   {locked && isAnswer && <Check className="w-5 h-5 shrink-0" />}
                   {locked && isChosen && !isAnswer && <X className="w-5 h-5 shrink-0" />}

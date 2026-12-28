@@ -77,6 +77,24 @@ Registrazione convertita in WAV 16 kHz (`src/services/speech.ts`) e mandata a `/
 - Voti (`ui/Rate.tsx`): pollice su o giù dopo ogni esercizio e alla fine di letture e scenari. Il pollice giù lo toglie dalla circolazione (subito per tutti se lo dà l'amministratore, altrimenti al secondo voto contrario). Due «Era giusta» sullo stesso esercizio lo mettono da parte.
 - Gli esercizi partono quando ce ne sono almeno 3 pronti, non al primo.
 
+## Schermi di ogni misura (su `main`)
+
+Regole di impaginazione in `src/index.css`, da usare al posto di larghezze scritte a mano:
+
+- `.page`: la colonna di una pagina che si sfoglia (36rem, 42rem da 768 px). Le pagine con più colonne aggiungono `lg:max-w-5xl`.
+- `.stage`: un esercizio a tutto schermo. Da 768 px l'altezza minima si ferma a 44rem, così le risposte restano vicine alla domanda.
+- `.dock-bar`: il pulsante principale sempre in vista, sopra la barra in basso o accanto al menu laterale.
+- `--side` e `--dock`: lo spazio occupato dalla navigazione, impostato su `.app-shell.with-nav`.
+- Varianti: `short:` (schermo alto meno di 680 px) e `desk:` (schermo largo con mouse).
+
+Navigazione (`components/BottomNav.tsx`): barra in basso sotto i 768 px, colonna di icone a sinistra da 768 px, menu laterale con i nomi da 1280 px.
+
+Da 768 px i fogli (`ui/Sheet.tsx`) diventano finestre al centro; accesso e benvenuto una scheda al centro; le fasce color tela diventano schede. Da 1024 px: Oggi, Profilo, Scenari su due colonne, Traduttore con testo e traduzione affiancati. Con la tastiera: i tasti 1-4 scelgono la risposta, Invio continua.
+
+Regola per non far uscire niente dai bordi: mai una fila di elementi a larghezza fissa dentro una scheda. Si usa una griglia con celle che si restringono (`min-w-0`), o si va a capo.
+
+Controllo: `scratch/audit.py` apre circa 57 schermate a 320, 360, 390, 430, 768, 844×390, 1024, 1280, 1440 px e segnala ciò che esce da una scheda o dallo schermo, il testo tagliato e i pulsanti finiti sotto il bordo. Non è nella repo.
+
 ## Schermate rifatte nella fase 3 (su `main`)
 
 - Profilo (righe raggruppate, pannelli dal basso `ui/Sheet.tsx`), elenco parole (`TanaManager`), «Aggiungi parole» (le liste scritte a mano si leggono senza AI: `services/simpleList.ts`), test di livello, accesso, benvenuto, creazione profilo, nuova presentazione sui cinque tab (`components/Tutorial.tsx`).
