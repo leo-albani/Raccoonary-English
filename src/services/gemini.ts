@@ -126,13 +126,14 @@ export async function generateSuggestedVocab(
   nativeLang?: string,
   targetName?: string,
   nativeName?: string,
-  existingTerms: string[] = []
+  existingTerms: string[] = [],
+  topic: string = ''
 ): Promise<Array<{ termine: string; traduzione: string; esempio: string; esempioTraduzione?: string }>> {
   try {
     const res = await fetch('/api/generate-suggested-vocab', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ count, level, targetLang, nativeLang, targetName, nativeName, existingTerms }),
+      body: JSON.stringify({ count, level, targetLang, nativeLang, targetName, nativeName, existingTerms, topic }),
     });
 
     if (!res.ok) {

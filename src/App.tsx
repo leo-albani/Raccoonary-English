@@ -802,6 +802,7 @@ export function App() {
                 onSaveExerciseError={handleSaveExerciseError}
                 onUpdateGrammarProgress={handleUpdateGrammarProgress}
                 onCompleteReading={handleCompleteReading}
+                onEarnAcorns={handleSessionComplete}
               />
             )}
 

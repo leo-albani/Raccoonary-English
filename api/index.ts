@@ -305,14 +305,17 @@ router.post("/generate-suggested-vocab", async (req, res) => {
       nativeLang = "it",
       targetName = "Inglese",
       nativeName = "Italiano",
-      existingTerms = []
+      existingTerms = [],
+      topic = ""
     } = req.body;
 
     const ai = getGeminiClient();
-    const prompt = `Genera ${count} parole o espressioni ${targetName} di difficoltà CEFR ${level} (non parole base per principianti assoluti, a meno che il livello attivo non sia proprio A1), con traduzione ${nativeName} ed esempio d'uso.
+    const topicLine = typeof topic === "string" && topic.trim() ? ` sul tema "${topic.trim().slice(0, 80)}"` : "";
+    const prompt = `Genera ${count} parole o espressioni ${targetName}${topicLine} di difficoltà CEFR ${level} (non parole base per principianti assoluti, a meno che il livello attivo non sia proprio A1), con traduzione ${nativeName} ed esempio d'uso.
 ${Array.isArray(existingTerms) && existingTerms.length > 0 ? `Non includere queste parole già note all'utente: ${existingTerms.slice(0, 40).join(", ")}.` : ""}
 Destinatario: studente di madrelingua ${nativeName} che studia ${targetName}.
-Rispondi SOLO in JSON: [{"termine": "...", "traduzione": "...", "esempio": "..."}]`;
+Per ogni voce aggiungi "esempioTraduzione": la traduzione in ${nativeName} della frase di esempio.
+Rispondi SOLO in JSON: [{"termine": "...", "traduzione": "...", "esempio": "...", "esempioTraduzione": "..."}]`;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.7-flash",

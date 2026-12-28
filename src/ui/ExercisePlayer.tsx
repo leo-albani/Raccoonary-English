@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Volume2, X } from 'lucide-react';
 import { Exercise } from '../types';
 import { gradeSentence, normalizeSentence, sameSentence } from '../engine/gradeSentence';
 import { shuffle } from '../engine/text';
 import { Mascot } from '../mascot/Mascot';
 import { haptic } from '../services/haptics';
+import { canSpeak, speak } from '../services/speech';
+import type { Exercise as ReviewExercise } from '../engine/session';
 
 /**
  * One exercise, the same way everywhere: grammar, scenarios, checkpoints.
@@ -27,6 +29,37 @@ export interface PlayExercise {
   answer: string;
   accepted: string[];
   explanation?: string;
+  /** The prompt is a word being studied: set it like a dictionary headword. */
+  wordPrompt?: boolean;
+  /** The answer buttons are in the learner's own language (plain type instead of the headword face). */
+  nativeOptions?: boolean;
+  /** Text the learner can hear by tapping the speaker next to the prompt. */
+  speak?: string;
+  /** For each wrong option, what it really means. Shown when that option is picked. */
+  optionNotes?: Record<string, string>;
+  /** Always shown with the verdict, e.g. "thorough = accurato". */
+  detail?: string;
+}
+
+/** A vocabulary question from the review engine, in the shape this player shows. Listening is not covered here. */
+export function fromReviewExercise(ex: ReviewExercise, id: string, detail: string): PlayExercise | null {
+  const base = { id, instruction: ex.instruction, answer: ex.answer, accepted: ex.accepted, detail };
+  const gapped = ex.sentence ? `${ex.sentence.before}___${ex.sentence.after}` : '';
+  switch (ex.kind) {
+    case 'choose_meaning':
+      return { ...base, kind: 'choice', prompt: ex.prompt, options: ex.options, optionNotes: ex.optionNotes, wordPrompt: true, nativeOptions: true, speak: ex.speak };
+    case 'choose_word':
+      return { ...base, kind: 'choice', prompt: ex.prompt, options: ex.options, optionNotes: ex.optionNotes };
+    case 'cloze_choice':
+      return { ...base, kind: 'choice', prompt: gapped, options: ex.options, optionNotes: ex.optionNotes, wordPrompt: true, explanation: ex.sentence?.translation };
+    case 'cloze_type':
+      return { ...base, kind: 'gap', prompt: gapped, explanation: ex.sentence?.translation };
+    case 'type_word':
+    case 'verb_form':
+      return { ...base, kind: 'write', prompt: ex.prompt, explanation: ex.mask ? `Lettere: ${ex.mask}` : undefined };
+    default:
+      return null;
+  }
 }
 
 const DEFAULT_INSTRUCTION: Record<PlayKind, string> = {
@@ -143,7 +176,8 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
   const answerChoice = (option: string) => {
     if (locked) return;
     setChosen(option);
-    settle(sameSentence(option, exercise.answer) ? 'right' : 'wrong', option);
+    if (sameSentence(option, exercise.answer)) settle('right', option);
+    else settle('wrong', option, exercise.optionNotes?.[option] || '');
   };
 
   const answerTyped = () => {
@@ -182,11 +216,15 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
         <h2 className="text-xl font-bold">{outcome === 'right' ? 'Giusto' : outcome === 'almost' ? 'Quasi' : 'Non ancora'}</h2>
       </div>
       <div className="mt-1 text-ink">
-        {outcome !== 'right' && (
-          <p className="leading-snug">
-            <span className="text-muted">Risposta: </span>
-            <span className="font-word text-lg font-semibold">{exercise.answer}</span>
-          </p>
+        {exercise.detail ? (
+          <p className="font-word text-lg font-semibold leading-snug">{exercise.detail}</p>
+        ) : (
+          outcome !== 'right' && (
+            <p className="leading-snug">
+              <span className="text-muted">Risposta: </span>
+              <span className="font-word text-lg font-semibold">{exercise.answer}</span>
+            </p>
+          )
         )}
         {note && <p className="text-sm mt-1.5">{note}</p>}
         {exercise.explanation && <p className="text-sm mt-1.5 leading-snug">{exercise.explanation}</p>}
@@ -240,9 +278,27 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
         </p>
       ) : (
         exercise.prompt && (
-          <p className={`mt-3 text-pretty break-words leading-snug ${exercise.prompt.length <= 60 ? 'text-2xl font-bold' : 'text-xl font-bold'}`}>
-            {exercise.prompt}
-          </p>
+          <div className="flex items-start gap-3 mt-3">
+            <p
+              className={`flex-1 min-w-0 text-pretty break-words ${
+                exercise.wordPrompt
+                  ? `font-word font-semibold leading-[1.15] ${exercise.prompt.length <= 14 ? 'text-[2.5rem]' : exercise.prompt.length <= 40 ? 'text-3xl' : 'text-[1.6rem] font-medium leading-snug'}`
+                  : `font-bold leading-snug ${exercise.prompt.length <= 60 ? 'text-2xl' : 'text-xl'}`
+              }`}
+            >
+              {exercise.prompt.replace(/_{2,}/g, '\u2009_____\u2009')}
+            </p>
+            {exercise.speak && canSpeak() && (
+              <button
+                type="button"
+                onClick={() => speak(exercise.speak || '', lang)}
+                className="shrink-0 w-11 h-11 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer mt-1"
+                aria-label="Ascolta"
+              >
+                <Volume2 className="w-5 h-5" />
+              </button>
+            )}
+          </div>
         )
       )}
 
@@ -265,8 +321,10 @@ export const ExercisePlayer: React.FC<ExercisePlayerProps> = ({ exercise, lang, 
                   type="button"
                   disabled={locked}
                   onClick={() => answerChoice(option)}
-                  lang={lang}
-                  className={`w-full min-h-[3.5rem] px-4 py-3 rounded-2xl border-[1.5px] text-left text-lg leading-snug font-word font-semibold flex items-center gap-3 cursor-pointer transition-[transform,box-shadow,opacity] ${style}`}
+                  lang={exercise.nativeOptions ? undefined : lang}
+                  className={`w-full min-h-[3.5rem] px-4 py-3 rounded-2xl border-[1.5px] text-left text-lg leading-snug flex items-center gap-3 cursor-pointer transition-[transform,box-shadow,opacity] ${
+                    exercise.nativeOptions ? 'font-medium' : 'font-word font-semibold'
+                  } ${style}`}
                 >
                   <span className="flex-1 min-w-0 break-words">{option}</span>
                   {locked && isAnswer && <Check className="w-5 h-5 shrink-0" />}

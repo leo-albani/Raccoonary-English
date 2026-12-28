@@ -27,7 +27,7 @@ Tutti i colori sono token in `src/index.css` (tema chiaro e scuro). Nessun color
 
 Registrazione convertita in WAV 16 kHz (`src/services/speech.ts`) e mandata a `/api/assess-pronunciation`, che restituisce punteggio, parole sbagliate e un consiglio. Fonetica e consiglio per parola da `/api/pronunciation-pack` (salvati sulla parola). Se il servizio non risponde resta l'autovalutazione a orecchio.
 
-## Fase 2 (in corso, ramo `fase-2`)
+## Fase 2 (su `main`)
 
 - `src/ui/ExercisePlayer.tsx`: un solo componente per scelta multipla, completamento, riordino a tessere e risposta scritta; `fromLegacyExercise` adatta gli esercizi come li restituisce l'AI e garantisce che siano risolvibili. Correzione in `src/engine/gradeSentence.ts` (contrazioni equivalenti, desinenze che contano).
 - Grammatica rifatta: elenco per livello, pagina dell'argomento con la spiegazione scritta dall'AI (`src/ui/Markdown.tsx`), esercizi a tutto schermo, risultato. Gli esercizi generici di ripiego non fanno superare l'argomento.
@@ -36,10 +36,19 @@ Registrazione convertita in WAV 16 kHz (`src/services/speech.ts`) e mandata a `/
 - Movimento: `src/ui/Confetti.tsx` (coriandoli, contatore), `Mascot mood` (saltello, abbattimento, saluto), striscia "N di fila", bagliore sulla coda, vibrazione (`src/services/haptics.ts`).
 - Le animazioni finiscono con `transform: none`: un transform che resta intrappola i figli `position: fixed`.
 
-## Da fare
+## Lezioni del Percorso (su `main`)
 
-- Le lezioni del Percorso, il checkpoint e il mini test (`src/components/pathway/*`) hanno ancora l'impianto vecchio: vanno portati su `ExercisePlayer`.
-- Rifare con gli stessi criteri Letture, Scenari, Profilo, test di livello, importazione (oggi hanno colori e caratteri nuovi ma l'impianto vecchio, emoji comprese).
-- Nuovo tutorial iniziale (il vecchio indicava il menu ad hamburger ed è nascosto).
-- Il procione è fatto di sei immagini ferme e non coerenti tra loro (in alcune è vestito, in altre no): per animazioni vere servono nuove immagini o brevi video dello stesso personaggio.
-- `src/components/Navigation.tsx` non è più usato (resta solo il tipo `NavTab`); `AmbientForestBackground.tsx` è vuoto.
+- `src/components/pathway/LessonRunner.tsx` sostituisce `GuidedLessonModal`: lezione a tutto schermo. Vocaboli: parole nuove sul tema della lezione (più tre delle più deboli della tana), presentate una alla volta e poi chieste due volte con il motore di ripasso; si salvano nella tana solo con la stella. Grammatica: regola, poi `ExercisePlayer`. Lettura: `ReadingSection` (ancora da rifare).
+- `QuizRunner.tsx`: checkpoint e mini test sono lo stesso componente; soglia 60% sul numero reale di domande.
+- Le ghiande della lezione (10) ora vengono accreditate davvero (`onEarnAcorns`).
+- Le animazioni d'ingresso riempiono solo all'indietro: un'animazione che resta applicata crea un contesto di impilamento e i pannelli a tutto schermo finivano sotto il menu.
+- `theme_color` del manifest è bianco: Android colora con quello la striscia di sistema sotto il menu.
+
+## Piano
+
+1. Fatto: lezioni del Percorso, checkpoint, mini test.
+2. Letture e Scenari a tutto schermo, con ascolto dei dialoghi.
+3. Profilo, elenco delle parole (`TanaManager`), aggiunta parole, test di livello, accesso, benvenuto e nuovo tutorial.
+4. Gioco: obiettivo giornaliero, serie, traguardi, statistiche; coppie minime nella pronuncia.
+5. Procione animato (clip generate con Higgsfield, da decidere in base ai crediti) e set di pose coerente.
+6. Tecnica: pacchetto JavaScript da 1,6 MB da spezzare, codice non più usato (`Navigation.tsx`, `GuidedTour.tsx`), più test.

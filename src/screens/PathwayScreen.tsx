@@ -4,7 +4,7 @@ import { Mascot } from '../mascot/Mascot';
 import { UserProfile, CEFRLevel, GrammarTopicProgress, VocabItem, LessonPath, LessonItem, GrammarTopic, ExerciseError } from '../types';
 import { GRAMMAR_SYLLABUS } from '../data/grammarSyllabus';
 import { NavTab } from '../components/Navigation';
-import { GuidedLessonModal } from '../components/pathway/GuidedLessonModal';
+import { LessonRunner } from '../components/pathway/LessonRunner';
 import { CheckpointModal } from '../components/pathway/CheckpointModal';
 import { MiniTestModal } from '../components/pathway/MiniTestModal';
 import { createDefaultLessonPath } from '../services/lessonPathGenerator';
@@ -35,6 +35,7 @@ interface PathwayScreenProps {
   onSaveExerciseError?: (item: ExerciseError) => void;
   onUpdateGrammarProgress?: (progress: GrammarTopicProgress) => void;
   onCompleteReading?: (level: CEFRLevel) => void;
+  onEarnAcorns?: (acorns: number) => void;
 }
 
 export const PathwayScreen: React.FC<PathwayScreenProps> = ({
@@ -50,6 +51,7 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
   onSaveExerciseError,
   onUpdateGrammarProgress,
   onCompleteReading,
+  onEarnAcorns,
 }) => {
   const currentStudyLevel = (user.livelloStudioAttivo || user.currentLevel || 'A1') as CEFRLevel;
   const currentLevelIndex = Math.max(0, CEFR_LEVELS.indexOf(currentStudyLevel));
@@ -382,7 +384,7 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
 
       {/* Guided Lesson Interactive Modal */}
       {activeLesson && (
-        <GuidedLessonModal
+        <LessonRunner
           lesson={activeLesson}
           user={user}
           vocabItems={vocabItems}
@@ -395,6 +397,7 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
           onSaveExerciseError={onSaveExerciseError}
           onUpdateGrammarProgress={onUpdateGrammarProgress}
           onCompleteReading={onCompleteReading}
+          onEarnAcorns={onEarnAcorns}
         />
       )}
 
