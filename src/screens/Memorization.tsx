@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Ear, List, Turtle, Volume2, X } from 'lucide-react';
+import { Check, Ear, Flame, List, Turtle, Volume2, X } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
 import { ExerciseError, UserProfile, VocabItem } from '../types';
 import { evaluateUserAnswer } from '../services/gemini';
@@ -7,6 +7,8 @@ import { calculateNextReview, LEITNER_DELAYS, repeatSameBox } from '../services/
 import { fetchConfusables, Confusable } from '../services/reviewApi';
 import { canSpeak, speak, stopSpeaking } from '../services/speech';
 import { playSound } from '../services/sound';
+import { haptic } from '../services/haptics';
+import { Confetti, CountUp } from '../ui/Confetti';
 import { TanaManager } from '../components/TanaManager';
 import { TailProgress } from '../ui/TailRings';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
@@ -91,6 +93,9 @@ export const Memorization: React.FC<MemorizationProps> = ({
   const [answered, setAnswered] = useState(0);
   const [firstTryRight, setFirstTryRight] = useState(0);
   const [missed, setMissed] = useState<Array<{ id: string; foreign: string; native: string }>>([]);
+  /** Right answers in a row, and the milestone to cheer when one is reached. */
+  const [run, setRun] = useState(0);
+  const [combo, setCombo] = useState(0);
 
   // Latest data by id, so answers always update the freshest copy of a word.
   const vocabRef = useRef<Map<string, VocabItem>>(new Map());
@@ -174,6 +179,8 @@ export const Memorization: React.FC<MemorizationProps> = ({
     setAnswered(0);
     setFirstTryRight(0);
     setMissed([]);
+    setRun(0);
+    setCombo(0);
     usedOptions.current = new Map();
     setPhase('preparing');
 
@@ -207,6 +214,7 @@ export const Memorization: React.FC<MemorizationProps> = ({
     setPhase('summary');
     onImmersiveChange?.(false);
     playSound('sessionComplete');
+    haptic.win();
   };
 
   // Acorns are credited once, when the summary appears.
@@ -290,6 +298,15 @@ export const Memorization: React.FC<MemorizationProps> = ({
     }
 
     playSound(result === 'wrong' ? 'review' : 'correct');
+    if (result === 'wrong') {
+      haptic.wrong();
+      setRun(0);
+    } else {
+      haptic.right();
+      const streak = run + 1;
+      setRun(streak);
+      if (streak === 3 || streak === 5 || streak % 10 === 0) setCombo(streak);
+    }
     setOutcome(result);
     setNote(message);
     setPhase('feedback');
@@ -516,13 +533,26 @@ export const Memorization: React.FC<MemorizationProps> = ({
     const stillDue = dueVocab.length + dueErrors.length;
     const perfect = answered > 0 && firstTryRight === answered;
     return (
-      <div className="max-w-xl mx-auto pb-28">
+      <div className="max-w-xl mx-auto pb-28 animate-screen">
+        {answered > 0 && firstTryRight / answered >= 0.7 && <Confetti />}
         <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
-          <Mascot pose={perfect ? 'happy' : 'greeting'} size={150} variant="blend" className="mx-auto" />
-          <h1 className="text-[1.75rem] leading-tight font-bold mt-1">{perfect ? 'Nemmeno un errore' : 'Sessione finita'}</h1>
-          <p className="opacity-75 mt-1">
-            {firstTryRight} su {answered} al primo colpo, {firstTryRight * ACORNS_PER_WORD} ghiande in più.
-          </p>
+          <Mascot pose={perfect ? 'happy' : 'greeting'} size={170} variant="blend" mood="cheer" className="mx-auto" />
+          <h1 className="text-[2rem] leading-tight font-bold mt-1">{perfect ? 'Nemmeno un errore' : 'Sessione finita'}</h1>
+          <div className="grid grid-cols-2 gap-3 mt-4 text-left">
+            <div className="rounded-2xl bg-white/65 px-4 py-3">
+              <p className="text-3xl font-bold tabular-nums leading-none">
+                <CountUp to={firstTryRight} />
+                <span className="text-lg opacity-60"> / {answered}</span>
+              </p>
+              <p className="text-sm opacity-70 mt-1">al primo colpo</p>
+            </div>
+            <div className="rounded-2xl bg-[#e2a129] text-[#2a1e00] px-4 py-3">
+              <p className="text-3xl font-bold tabular-nums leading-none">
+                +<CountUp to={firstTryRight * ACORNS_PER_WORD} />
+              </p>
+              <p className="text-sm opacity-80 mt-1">ghiande</p>
+            </div>
+          </div>
         </header>
 
         <div className="px-5 mt-6 space-y-6">
@@ -602,8 +632,15 @@ export const Memorization: React.FC<MemorizationProps> = ({
   // What was right, why the chosen one was wrong, and when the word comes back.
   const feedbackPanel = outcome && (
     <div role="status" className={`rounded-2xl p-4 animate-rise ${sheetTone}`}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">{outcome === 'right' ? 'Giusto' : outcome === 'almost' ? 'Quasi' : 'Non ancora'}</h2>
+      <div className="flex items-center gap-3">
+        <Mascot
+          pose={outcome === 'wrong' ? 'thinking' : 'happy'}
+          size={52}
+          mood={outcome === 'wrong' ? 'droop' : 'cheer'}
+          disableEntrance
+          className="shrink-0 -my-1"
+        />
+        <h2 className="flex-1 text-xl font-bold">{outcome === 'right' ? 'Giusto' : outcome === 'almost' ? 'Quasi' : 'Non ancora'}</h2>
         {view && speechOk && (
           <button
             type="button"
@@ -678,7 +715,21 @@ export const Memorization: React.FC<MemorizationProps> = ({
         </span>
       </div>
 
-      <div key={card.key} className="flex-1 flex flex-col pt-6 pb-[max(env(safe-area-inset-bottom),1.25rem)] animate-fade-in">
+      {combo > 0 && (
+        <div
+          key={combo}
+          onAnimationEnd={() => setCombo(0)}
+          className="pointer-events-none fixed top-16 inset-x-0 z-40 flex justify-center animate-combo"
+          role="status"
+        >
+          <span className="flex items-center gap-2 h-11 px-5 rounded-full bg-reward text-on-reward font-bold text-lg shadow-float">
+            <Flame className="w-5 h-5" />
+            {combo} di fila
+          </span>
+        </div>
+      )}
+
+      <div key={card.key} className="flex-1 flex flex-col pt-6 pb-[max(env(safe-area-inset-bottom),1.25rem)] animate-screen">
         <p className="text-sm font-bold text-muted">
           {card.attempt > 0 ? 'Riproviamo. ' : ''}
           {exercise.instruction}

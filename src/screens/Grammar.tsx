@@ -1,13 +1,27 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronRight, Plus, Search, Volume2, X } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
-import { GrammarTopic, Exercise, VocabItem, ExerciseError, GrammarTopicProgress, SharedLanguagePairContent, SpecialSectionItem, UserProfile } from '../types';
+import {
+  Exercise,
+  ExerciseError,
+  GrammarTopic,
+  GrammarTopicProgress,
+  SharedLanguagePairContent,
+  UserProfile,
+  VocabItem,
+} from '../types';
 import { GRAMMAR_SYLLABUS, IRREGULAR_VERBS } from '../data/grammarSyllabus';
-import { generateGrammarExercises } from '../services/gemini';
+import { generateGrammarLesson } from '../services/gemini';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
 import { playSound } from '../services/sound';
+import { canSpeak, speak } from '../services/speech';
+import { ExercisePlayer, fromLegacyExercise, PlayExercise, PlayOutcome } from '../ui/ExercisePlayer';
+import { Markdown } from '../ui/Markdown';
+import { TailProgress } from '../ui/TailRings';
+import { Confetti } from '../ui/Confetti';
 
 interface GrammarProps {
-  onSaveErrorVocab?: (item: VocabItem) => void;
+  onSaveErrorVocab: (item: VocabItem) => void;
   onSaveExerciseError?: (item: ExerciseError) => void;
   selectedTopicId?: string | null;
   grammarProgress?: Record<string, GrammarTopicProgress>;
@@ -16,8 +30,18 @@ interface GrammarProps {
   onSetLastActiveTopicId?: (topicId: string) => void;
   sharedContent?: SharedLanguagePairContent | null;
   userProfile?: UserProfile;
+  /** Tells the shell to hide the bottom bar during the exercises. */
+  onImmersiveChange?: (immersive: boolean) => void;
   t?: (key: string, params?: Record<string, string | number>) => string;
 }
+
+type Tab = 'topics' | 'special' | 'irregular';
+type View = 'list' | 'topic' | 'practice' | 'result';
+
+const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const PASS_PERCENT = 70;
+
+const randomId = (prefix: string) => `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
 
 export const Grammar: React.FC<GrammarProps> = ({
   onSaveErrorVocab,
@@ -29,903 +53,590 @@ export const Grammar: React.FC<GrammarProps> = ({
   onSetLastActiveTopicId,
   sharedContent,
   userProfile,
-  t,
+  onImmersiveChange,
 }) => {
-  // Get topics from sharedContent if available, or fallback
-  const allTopics: GrammarTopic[] = sharedContent?.syllabus
-    ? [
-        ...(sharedContent.syllabus.base || []),
-        ...(sharedContent.syllabus.intermedio || []),
-        ...(sharedContent.syllabus.avanzato || []),
-      ]
-    : GRAMMAR_SYLLABUS;
-
+  const allTopics: GrammarTopic[] = useMemo(
+    () =>
+      sharedContent?.syllabus
+        ? [
+            ...(sharedContent.syllabus.base || []),
+            ...(sharedContent.syllabus.intermedio || []),
+            ...(sharedContent.syllabus.avanzato || []),
+          ]
+        : GRAMMAR_SYLLABUS,
+    [sharedContent]
+  );
   const specialSections = sharedContent?.specialSections || [];
-  const isIrregularApplicable = sharedContent?.irregularVerbsEquivalent
-    ? sharedContent.irregularVerbsEquivalent.applicabile
-    : true;
+  const showIrregular = sharedContent?.irregularVerbsEquivalent ? sharedContent.irregularVerbsEquivalent.applicabile : true;
   const irregularVerbs = sharedContent?.irregularVerbsEquivalent?.verbi || IRREGULAR_VERBS;
 
-  const activeStudyLevel = userProfile?.livelloStudioAttivo || 'A1';
-  const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-  const activeLevelIdx = CEFR_LEVELS.indexOf(activeStudyLevel);
-  const nextStudyLevel = activeLevelIdx >= 0 && activeLevelIdx < CEFR_LEVELS.length - 1 ? CEFR_LEVELS[activeLevelIdx + 1] : null;
-
-  const [activeTab, setActiveTab] = useState<'syllabus' | 'special' | 'irregular'>('syllabus');
-  const [selectedLevelFilter, setSelectedLevelFilter] = useState<string>(activeStudyLevel);
-  const [selectedSpecialIdx, setSelectedSpecialIdx] = useState(0);
-  const [specialFilter, setSpecialFilter] = useState('');
-
-  const [selectedTopic, setSelectedTopic] = useState<GrammarTopic | null>(
-    selectedTopicId ? allTopics.find((t) => t.id === selectedTopicId) || null : null
-  );
-
-  const [exercises, setExercises] = useState<Exercise[]>([]);
-  const [currentExIndex, setCurrentExIndex] = useState(0);
-  const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
-  const [checkedAnswers, setCheckedAnswers] = useState<Record<number, boolean>>({});
-  const [isLoading, setIsLoading] = useState(false);
-  const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [verbFilter, setVerbFilter] = useState('');
-
-  // Categories
-  const categories = ['Base', 'Intermedio', 'Avanzato'] as const;
-
-  const targetLang = sharedContent?.sourceLang || 'en';
-  const nativeLang = sharedContent?.targetLang || 'it';
+  const targetLang = userProfile?.activeProfileId || 'en';
+  const nativeLang = userProfile?.nativeLanguage || 'it';
   const targetName = TARGET_LANGUAGES.find((l) => l.code === targetLang)?.name || targetLang.toUpperCase();
   const nativeName = NATIVE_LANGUAGES.find((l) => l.code === nativeLang)?.name || nativeLang.toUpperCase();
+  const speechOk = useMemo(() => canSpeak(), []);
 
-  const startTopicExercises = async (topic: GrammarTopic) => {
-    setSelectedTopic(topic);
-    setIsLoading(true);
-    setExercises([]);
-    setCurrentExIndex(0);
-    setUserAnswers({});
-    setCheckedAnswers({});
+  const activeLevel = userProfile?.livelloStudioAttivo || 'A1';
+  const nextLevel = LEVELS[LEVELS.indexOf(activeLevel) + 1] || null;
 
-    if (onSetLastActiveTopicId) {
-      onSetLastActiveTopicId(topic.id);
-    }
+  const [tab, setTab] = useState<Tab>('topics');
+  const [levelFilter, setLevelFilter] = useState<string>(activeLevel);
+  const [view, setView] = useState<View>(selectedTopicId ? 'topic' : 'list');
+  const [topic, setTopic] = useState<GrammarTopic | null>(
+    selectedTopicId ? allTopics.find((tp) => tp.id === selectedTopicId) || null : null
+  );
 
+  const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [theory, setTheory] = useState('');
+  const [generic, setGeneric] = useState(false);
+  const [rawExercises, setRawExercises] = useState<Exercise[]>([]);
+  const [plays, setPlays] = useState<PlayExercise[]>([]);
+  const [index, setIndex] = useState(0);
+  const [outcomes, setOutcomes] = useState<Record<number, PlayOutcome>>({});
+  const requestRef = useRef(0);
+
+  const [specialIndex, setSpecialIndex] = useState(0);
+  const [specialQuery, setSpecialQuery] = useState('');
+  const [verbQuery, setVerbQuery] = useState('');
+  const [savedEntries, setSavedEntries] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    onImmersiveChange?.(view === 'practice');
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onImmersiveChange?.(false), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view, topic]);
+
+  const loadLesson = async (target: GrammarTopic) => {
+    const request = ++requestRef.current;
+    setLoading(true);
+    setLoadFailed(false);
+    setTheory('');
+    setGeneric(false);
+    setRawExercises([]);
+    setPlays([]);
     try {
-      const generated = await generateGrammarExercises(topic.name, topic.level, targetLang, nativeLang, targetName, nativeName);
-      setExercises(generated);
-    } catch (e) {
-      console.error(e);
+      const lesson = await generateGrammarLesson(target.name, target.level, targetLang, nativeLang, targetName, nativeName);
+      if (request !== requestRef.current) return;
+      setTheory(lesson.theory);
+      setGeneric(lesson.fallback);
+      setRawExercises(lesson.exercises);
+      setPlays(lesson.exercises.map((ex, i) => fromLegacyExercise(ex, i)));
+      if (!lesson.exercises.length) setLoadFailed(true);
+    } catch {
+      if (request === requestRef.current) setLoadFailed(true);
     } finally {
-      setIsLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   };
 
-  const handleFinishSet = () => {
-    if (!selectedTopic || exercises.length === 0) {
-      setSelectedTopic(null);
-      return;
-    }
-
-    // Calculate score percentage
-    let correctCount = 0;
-    exercises.forEach((ex, idx) => {
-      const userAns = (userAnswers[idx] || '').trim().toLowerCase();
-      const correctAns = (ex.rispostaCorretta || '').trim().toLowerCase();
-      if (userAns === correctAns) {
-        correctCount += 1;
-      }
-    });
-
-    const scorePercent = Math.round((correctCount / exercises.length) * 100);
-    const prevProg = grammarProgress[selectedTopic.id];
-
-    const isPassed = (prevProg && prevProg.passed) || scorePercent >= 70;
-    const bestScore = Math.max(prevProg?.bestScorePercent || 0, scorePercent);
-
-    const updatedProg: GrammarTopicProgress = {
-      topicId: selectedTopic.id,
-      topicName: selectedTopic.name,
-      exercisesCompleted: (prevProg?.exercisesCompleted || 0) + exercises.length,
-      lastGeneratedAt: Date.now(),
-      currentExerciseSet: exercises,
-      passed: isPassed,
-      bestScorePercent: bestScore,
-      lastScorePercent: scorePercent,
-      attemptsCount: (prevProg?.attemptsCount || 0) + 1,
-    };
-
-    if (onUpdateGrammarProgress) {
-      onUpdateGrammarProgress(updatedProg);
-    }
-
-    if (!prevProg?.passed && isPassed) {
-      playSound('levelAchieved');
-    } else {
-      playSound('sessionComplete');
-    }
-
-    setSelectedTopic(null);
+  const openTopic = (target: GrammarTopic) => {
+    setTopic(target);
+    setView('topic');
+    onSetLastActiveTopicId?.(target.id);
+    loadLesson(target);
   };
 
-  const handleRegenerateRequest = () => {
-    const unfinishedCount = exercises.length - Object.keys(checkedAnswers).length;
-    if (unfinishedCount > 0 && exercises.length > 0) {
-      setShowConfirmModal(true);
-    } else if (selectedTopic) {
-      startTopicExercises(selectedTopic);
+  // Arriving from the Home with a topic already chosen
+  useEffect(() => {
+    if (topic && view === 'topic' && !loading && !plays.length && !loadFailed) loadLesson(topic);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startPractice = () => {
+    setIndex(0);
+    setOutcomes({});
+    setView('practice');
+  };
+
+  const recordError = (ex: Exercise) => {
+    if (!topic) return;
+    if (onSaveExerciseError) {
+      onSaveExerciseError({
+        id: randomId('grammar'),
+        domanda: ex.domanda,
+        rispostaCorretta: ex.rispostaCorretta,
+        tipo: 'grammatica',
+        argomentoRiferimento: topic.name,
+        createdAt: Date.now(),
+        box: 1,
+        nextReviewAt: Date.now(),
+        wrongCount: 1,
+        lastReviewedAt: null,
+        correctStreak: 0,
+        spiegazione: ex.spiegazione,
+        ...(ex.opzioni && ex.opzioni.length >= 2 ? { opzioni: ex.opzioni } : {}),
+      });
     }
   };
 
-  const confirmRegenerate = () => {
-    setShowConfirmModal(false);
-    if (selectedTopic) {
-      startTopicExercises(selectedTopic);
+  const finish = (finalOutcomes: Record<number, PlayOutcome>) => {
+    if (!topic) return;
+    const right = plays.filter((_, i) => finalOutcomes[i] && finalOutcomes[i] !== 'wrong').length;
+    const percent = Math.round((right / Math.max(1, plays.length)) * 100);
+    const previous = grammarProgress[topic.id];
+    // Generic stand-in exercises do not test this topic, so they cannot pass it.
+    if (!generic && onUpdateGrammarProgress) {
+      onUpdateGrammarProgress({
+        topicId: topic.id,
+        topicName: topic.name,
+        exercisesCompleted: (previous?.exercisesCompleted || 0) + plays.length,
+        lastGeneratedAt: Date.now(),
+        currentExerciseSet: rawExercises,
+        passed: Boolean(previous?.passed) || percent >= PASS_PERCENT,
+        bestScorePercent: Math.max(previous?.bestScorePercent || 0, percent),
+        lastScorePercent: percent,
+        attemptsCount: (previous?.attemptsCount || 0) + 1,
+      });
     }
+    playSound(!previous?.passed && percent >= PASS_PERCENT && !generic ? 'levelAchieved' : 'sessionComplete');
+    setView('result');
   };
 
-  const handleCheckAnswer = (index: number) => {
-    const ex = exercises[index];
-    const userAns = (userAnswers[index] || '').trim().toLowerCase();
-    const correctAns = ex.rispostaCorretta.trim().toLowerCase();
-    const isCorrect = userAns === correctAns;
-
-    setCheckedAnswers((prev) => ({ ...prev, [index]: true }));
-
-    if (isCorrect) {
-      playSound('correct');
-    } else {
-      playSound('review');
-    }
-
-    if (!isCorrect && selectedTopic) {
-      if (onSaveExerciseError) {
-        const errorItem: ExerciseError = {
-          id: `grammar_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-          domanda: ex.domanda,
-          rispostaCorretta: ex.rispostaCorretta,
-          tipo: 'grammatica',
-          argomentoRiferimento: selectedTopic.name,
-          createdAt: Date.now(),
-          box: 1,
-          nextReviewAt: Date.now(),
-          wrongCount: 1,
-          lastReviewedAt: null,
-          correctStreak: 0,
-          spiegazione: ex.spiegazione,
-          opzioni: ex.opzioni,
-        };
-        onSaveExerciseError(errorItem);
-      } else if (onSaveErrorVocab) {
-        const errorVocab: VocabItem = {
-          id: `grammar_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-          term: ex.domanda,
-          translation: ex.rispostaCorretta,
-          sourceLang: targetLang,
-          targetLang: nativeLang,
-          synonyms: [],
-          exampleSource: ex.domanda,
-          exampleTranslation: ex.spiegazione,
-          origin: 'grammar_error',
-          originDetail: selectedTopic.name,
-          createdAt: Date.now(),
-          lastReviewedAt: null,
-          box: 1,
-          nextReviewAt: Date.now(),
-          correctStreak: 0,
-          wrongCount: 1,
-        };
-        onSaveErrorVocab(errorVocab);
-      }
-    }
+  const next = () => {
+    // The mistake is filed for review only now, so "it was right" can still take it back.
+    if (outcomes[index] === 'wrong' && rawExercises[index]) recordError(rawExercises[index]);
+    if (index + 1 < plays.length) setIndex(index + 1);
+    else finish(outcomes);
   };
 
-  const filteredVerbs = irregularVerbs.filter(
+  /* ---------- Exercises ---------- */
+
+  if (view === 'practice' && topic && plays[index]) {
+    return (
+      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
+        <div className="flex items-center gap-3 h-12">
+          <button
+            type="button"
+            onClick={() => setView('topic')}
+            className="shrink-0 w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+            aria-label="Esci dagli esercizi"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <TailProgress value={index / plays.length} className="flex-1" label="Avanzamento degli esercizi" />
+          <span className="shrink-0 text-sm font-bold tabular-nums text-muted">
+            {index + 1}/{plays.length}
+          </span>
+        </div>
+        <ExercisePlayer
+          key={`${plays[index].id}_${index}`}
+          exercise={plays[index]}
+          lang={targetLang}
+          onResult={(outcome) => {
+            setOutcomes((prev) => ({ ...prev, [index]: outcome }));
+            playSound(outcome === 'wrong' ? 'review' : 'correct');
+          }}
+          onOverride={() => setOutcomes((prev) => ({ ...prev, [index]: 'right' }))}
+          onNext={next}
+          nextLabel={index + 1 < plays.length ? 'Continua' : 'Vedi il risultato'}
+        />
+      </div>
+    );
+  }
+
+  /* ---------- Result ---------- */
+
+  if (view === 'result' && topic) {
+    const right = plays.filter((_, i) => outcomes[i] && outcomes[i] !== 'wrong').length;
+    const percent = Math.round((right / Math.max(1, plays.length)) * 100);
+    const passed = percent >= PASS_PERCENT;
+    const wrong = plays.filter((_, i) => outcomes[i] === 'wrong');
+    return (
+      <div className="max-w-xl mx-auto pb-28">
+        {passed && !generic && <Confetti />}
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+          <Mascot pose={passed ? 'happy' : 'thinking'} size={150} variant="blend" mood={passed ? 'cheer' : 'idle'} className="mx-auto" />
+          <h1 className="text-[1.75rem] leading-tight font-bold mt-1">
+            {right} su {plays.length}
+          </h1>
+          <p className="opacity-75 mt-1">
+            {generic
+              ? 'Erano esercizi generici: non contano per questo argomento.'
+              : passed
+              ? `Argomento superato (serve il ${PASS_PERCENT}%).`
+              : `Per superare l'argomento serve il ${PASS_PERCENT}%. Rileggi la regola e riprova.`}
+          </p>
+        </header>
+
+        <div className="px-5 mt-6 space-y-6">
+          {wrong.length > 0 && (
+            <section>
+              <h2 className="text-lg font-bold mb-2">Da rivedere</h2>
+              <ul className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card">
+                {wrong.map((ex) => (
+                  <li key={ex.id} className="px-4 py-3">
+                    {ex.prompt && <p className="text-sm text-muted leading-snug">{ex.prompt}</p>}
+                    <p className="font-word text-lg font-semibold leading-snug mt-0.5">{ex.answer}</p>
+                    {ex.explanation && <p className="text-sm mt-1 leading-snug">{ex.explanation}</p>}
+                  </li>
+                ))}
+              </ul>
+              {onSaveExerciseError && <p className="text-sm text-muted mt-2">Li ritrovi nel Ripasso, tra gli errori.</p>}
+            </section>
+          )}
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setView('topic');
+                loadLesson(topic);
+              }}
+              className={`${passed ? 'btn-secondary' : 'btn-zucca'} w-full text-base`}
+            >
+              Altri esercizi su questo argomento
+            </button>
+            <button type="button" onClick={() => setView('list')} className={`${passed ? 'btn-zucca' : 'btn-secondary'} w-full text-base`}>
+              Torna agli argomenti
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ---------- Topic: the rule, then the exercises ---------- */
+
+  if (view === 'topic' && topic) {
+    const progress = grammarProgress[topic.id];
+    return (
+      <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-48">
+        <button
+          type="button"
+          onClick={() => {
+            requestRef.current++;
+            setLoading(false);
+            setView('list');
+          }}
+          className="flex items-center gap-1.5 h-10 -ml-1 pr-3 text-sm font-bold text-muted hover:text-ink cursor-pointer"
+        >
+          <ArrowLeft className="w-5 h-5" />
+          Grammatica
+        </button>
+
+        <div className="flex items-center gap-2 mt-3 text-sm font-bold">
+          <span className="px-2.5 py-0.5 rounded-full bg-primary text-on-primary">{topic.level}</span>
+          {progress?.passed ? (
+            <span className="flex items-center gap-1 text-ok-ink">
+              <Check className="w-4 h-4" /> Superato, migliore {progress.bestScorePercent}%
+            </span>
+          ) : progress?.attemptsCount ? (
+            <span className="text-muted">Migliore finora {progress.bestScorePercent}%</span>
+          ) : null}
+        </div>
+        <h1 className="text-[1.75rem] leading-tight font-bold mt-2 text-balance">{topic.name}</h1>
+        <p className="mt-2 leading-relaxed">{topic.summary}</p>
+
+        {topic.examples?.length > 0 && (
+          <ul className="mt-4 space-y-1.5 border-l-[3px] border-primary/40 pl-4">
+            {topic.examples.map((example, i) => (
+              <li key={i} className="font-word text-lg leading-snug" lang={targetLang}>
+                {example}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {loading && (
+          <div className="flex items-center gap-3.5 mt-8">
+            <Mascot pose="thinking" size={72} disableEntrance />
+            <p className="leading-snug">Scrivo la spiegazione e preparo gli esercizi. Ci metto qualche secondo.</p>
+          </div>
+        )}
+
+        {theory && (
+          <section className="bento-card mt-6" aria-label="Spiegazione">
+            <Markdown text={theory} />
+          </section>
+        )}
+
+        {generic && !loading && (
+          <p className="mt-4 rounded-2xl bg-reward-soft p-3.5 text-sm leading-snug">
+            Non sono riuscito a scrivere esercizi su questo argomento: quelli pronti sono generici e non contano per superarlo. Riprova tra poco.
+          </p>
+        )}
+
+        {loadFailed && !loading && (
+          <p role="alert" className="mt-6 rounded-2xl bg-bad-soft text-bad-ink p-3.5 text-sm font-medium leading-snug">
+            Non sono riuscito a preparare gli esercizi. Controlla la connessione e riprova.
+          </p>
+        )}
+
+        <div className="fixed bottom-16 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)] pointer-events-none">
+          <div className="max-w-xl mx-auto px-5 pb-3 pt-6 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
+            {loadFailed && !loading ? (
+              <button type="button" onClick={() => loadLesson(topic)} className="btn-zucca w-full text-base">
+                Riprova
+              </button>
+            ) : (
+              <button type="button" onClick={startPractice} disabled={loading || !plays.length} className="btn-zucca w-full text-base">
+                {loading ? 'Preparo gli esercizi…' : `Fai gli esercizi, ${plays.length}`}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ---------- Lists ---------- */
+
+  const topicRow = (tp: GrammarTopic) => {
+    const progress = grammarProgress[tp.id];
+    return (
+      <li key={tp.id}>
+        <button
+          type="button"
+          onClick={() => openTopic(tp)}
+          className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left cursor-pointer active:bg-ground transition-colors"
+        >
+          <span
+            className={`shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold tabular-nums ${
+              progress?.passed
+                ? 'bg-ok text-white'
+                : progress?.attemptsCount
+                ? 'bg-reward-soft text-reward-ink'
+                : 'border-[1.5px] border-line/40 text-muted'
+            }`}
+            aria-hidden="true"
+          >
+            {progress?.passed ? <Check className="w-5 h-5" /> : progress?.attemptsCount ? `${progress.bestScorePercent}%` : tp.level}
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-bold leading-tight">{tp.name}</span>
+            <span className="text-sm text-muted leading-snug mt-0.5 line-clamp-2">{tp.summary}</span>
+            {lastActiveTopicId === tp.id && !progress?.passed && (
+              <span className="inline-block text-xs font-bold text-primary mt-1">Ultimo aperto</span>
+            )}
+          </span>
+          <ChevronRight className="w-5 h-5 text-muted shrink-0" />
+        </button>
+      </li>
+    );
+  };
+
+  const topicGroup = (title: string, note: string, topics: GrammarTopic[]) =>
+    topics.length > 0 && (
+      <section key={title}>
+        <div className="flex items-baseline justify-between gap-3 mb-2">
+          <h2 className="text-lg font-bold">{title}</h2>
+          <span className="text-sm text-muted tabular-nums">
+            {topics.filter((tp) => grammarProgress[tp.id]?.passed).length} di {topics.length} superati
+          </span>
+        </div>
+        {note && <p className="text-sm text-muted -mt-1 mb-2.5">{note}</p>}
+        <ul className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card">{topics.map(topicRow)}</ul>
+      </section>
+    );
+
+  const tabs: Array<{ id: Tab; label: string }> = [
+    { id: 'topics', label: 'Argomenti' },
+    ...(specialSections.length ? [{ id: 'special' as Tab, label: 'Approfondimenti' }] : []),
+    ...(showIrregular ? [{ id: 'irregular' as Tab, label: 'Verbi irregolari' }] : []),
+  ];
+
+  const section = specialSections[specialIndex] || specialSections[0];
+  const entries = (section?.voci || []).filter(
     (v) =>
-      v.base.toLowerCase().includes(verbFilter.toLowerCase()) ||
-      v.translation.toLowerCase().includes(verbFilter.toLowerCase()) ||
-      v.pastSimple.toLowerCase().includes(verbFilter.toLowerCase())
+      v.voce.toLowerCase().includes(specialQuery.toLowerCase()) || v.significato.toLowerCase().includes(specialQuery.toLowerCase())
+  );
+  const verbs = irregularVerbs.filter((v) =>
+    [v.base, v.translation, v.pastSimple, v.pastParticiple].some((f) => f.toLowerCase().includes(verbQuery.toLowerCase()))
   );
 
   return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6 pb-28">
-      {/* Top Tab Switcher */}
-      <div className="bg-ground p-1.5 rounded-2xl border border-line/30 flex shadow-xs max-w-lg mx-auto">
-        <button
-          onClick={() => {
-            setActiveTab('syllabus');
-            setSelectedTopic(null);
-          }}
-          className={`flex-1 py-2.5 rounded-xl font-bold font-display text-xs transition-all cursor-pointer ${
-            activeTab === 'syllabus' ? 'bg-primary text-on-primary shadow-xs' : 'text-ink/70 hover:text-ink'
-          }`}
+    <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-28">
+      <h1 className="text-2xl font-bold">Grammatica</h1>
+
+      {tabs.length > 1 && (
+        <div
+          className="grid gap-1 p-1 rounded-2xl bg-ink/6 mt-4"
+          style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+          role="tablist"
         >
-          {t ? t('grammar.tabSyllabus') : '🌲 Syllabus Grammatica'}
-        </button>
+          {tabs.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`h-10 rounded-xl text-sm font-bold cursor-pointer transition-colors ${
+                tab === id ? 'bg-surface shadow-card text-ink' : 'text-muted'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
-        {specialSections.length > 0 && (
-          <button
-            onClick={() => {
-              setActiveTab('special');
-              setSelectedTopic(null);
-            }}
-            className={`flex-1 py-2.5 rounded-xl font-bold font-display text-xs transition-all cursor-pointer ${
-              activeTab === 'special' ? 'bg-primary text-on-primary shadow-xs' : 'text-ink/70 hover:text-ink'
-            }`}
-          >
-            {t ? t('grammar.tabSpecial') : '⭐ Sezioni Speciali'}
-          </button>
-        )}
-
-        {isIrregularApplicable && (
-          <button
-            onClick={() => {
-              setActiveTab('irregular');
-              setSelectedTopic(null);
-            }}
-            className={`flex-1 py-2.5 rounded-xl font-bold font-display text-xs transition-all cursor-pointer ${
-              activeTab === 'irregular' ? 'bg-primary text-on-primary shadow-xs' : 'text-ink/70 hover:text-ink'
-            }`}
-          >
-            {t ? t('grammar.tabIrregular') : '📖 Verbi Irregolari'}
-          </button>
-        )}
-      </div>
-
-      {activeTab === 'special' && specialSections.length > 0 ? (
-        <div className="space-y-4">
-          <div className="flex gap-2 overflow-x-auto pb-2">
-            {specialSections.map((sec, idx) => (
+      {tab === 'topics' && (
+        <>
+          <div className="flex gap-1.5 overflow-x-auto -mx-5 px-5 mt-4 pb-1" role="group" aria-label="Livello">
+            {['TUTTI', ...LEVELS].map((lvl) => (
               <button
-                key={sec.id || idx}
+                key={lvl}
+                type="button"
+                aria-pressed={levelFilter === lvl}
+                onClick={() => setLevelFilter(lvl)}
+                className={`shrink-0 h-9 px-3.5 rounded-full text-sm font-bold cursor-pointer border-[1.5px] transition-colors ${
+                  levelFilter === lvl ? 'bg-primary border-primary text-on-primary' : 'bg-surface border-edge text-ink'
+                }`}
+              >
+                {lvl === 'TUTTI' ? 'Tutti' : lvl}
+                {lvl === activeLevel ? ' (il tuo)' : ''}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-7 mt-5">
+            {levelFilter === 'TUTTI'
+              ? LEVELS.map((lvl) => topicGroup(`Livello ${lvl}`, '', allTopics.filter((tp) => tp.level === lvl)))
+              : levelFilter === activeLevel
+              ? [
+                  topicGroup(`Il tuo livello, ${activeLevel}`, '', allTopics.filter((tp) => tp.level === activeLevel)),
+                  nextLevel &&
+                    topicGroup(
+                      `Un passo avanti, ${nextLevel}`,
+                      'Qualche argomento del livello successivo, per non restare fermo.',
+                      allTopics
+                        .filter((tp) => tp.level === nextLevel)
+                        .slice(0, Math.max(1, Math.round(allTopics.filter((tp) => tp.level === activeLevel).length * 0.3)))
+                    ),
+                ]
+              : topicGroup(`Livello ${levelFilter}`, '', allTopics.filter((tp) => tp.level === levelFilter))}
+            {allTopics.filter((tp) => levelFilter === 'TUTTI' || tp.level === levelFilter).length === 0 && (
+              <p className="text-muted">Non ci sono ancora argomenti per questo livello.</p>
+            )}
+          </div>
+        </>
+      )}
+
+      {tab === 'special' && section && (
+        <>
+          <div className="flex gap-1.5 overflow-x-auto -mx-5 px-5 mt-4 pb-1">
+            {specialSections.map((sec, i) => (
+              <button
+                key={sec.id || i}
+                type="button"
+                aria-pressed={specialIndex === i}
                 onClick={() => {
-                  setSelectedSpecialIdx(idx);
-                  setSpecialFilter('');
+                  setSpecialIndex(i);
+                  setSpecialQuery('');
                 }}
-                className={`px-4 py-2 rounded-xl font-bold text-xs font-display whitespace-nowrap cursor-pointer ${
-                  selectedSpecialIdx === idx
-                    ? 'bg-primary text-on-primary shadow-xs'
-                    : 'bg-surface text-ink/70 hover:bg-ground border border-line/30'
+                className={`shrink-0 h-9 px-3.5 rounded-full text-sm font-bold cursor-pointer border-[1.5px] transition-colors ${
+                  specialIndex === i ? 'bg-primary border-primary text-on-primary' : 'bg-surface border-edge text-ink'
                 }`}
               >
                 {sec.nome}
               </button>
             ))}
           </div>
-
-          {(() => {
-            const currentSec = specialSections[selectedSpecialIdx] || specialSections[0];
-            const items = (currentSec?.voci || []).filter(
-              (v) =>
-                v.voce.toLowerCase().includes(specialFilter.toLowerCase()) ||
-                v.significato.toLowerCase().includes(specialFilter.toLowerCase())
-            );
-
-            return (
-              <div className="space-y-4">
-                <div className="bento-card space-y-3">
-                  <span className="badge-leaf">Sezione Speciale</span>
-                  <h2 className="font-extrabold font-display text-2xl text-ink">{currentSec.nome}</h2>
-                  <input
-                    type="text"
-                    value={specialFilter}
-                    onChange={(e) => setSpecialFilter(e.target.value)}
-                    placeholder="Cerca voce o significato..."
-                    className="w-full p-3.5 rounded-xl bg-ground border border-line/30 focus:outline-none focus:border-primary text-sm font-medium text-ink"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {items.map((item, idx) => (
-                    <div key={idx} className="bento-card p-4 flex items-start justify-between gap-3 text-xs">
-                      <div className="space-y-1">
-                        <div className="font-extrabold text-sm text-ink font-display">
-                          {item.voce}
-                        </div>
-                        <div className="text-xs text-moss-ink font-bold">
-                          {item.significato}
-                        </div>
-                        {item.esempio && (
-                          <div className="text-[11px] text-ink/70 italic mt-1 font-medium">
-                            "{item.esempio}"
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => {
-                          const vocabItem: VocabItem = {
-                            id: `special_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-                            term: item.voce,
-                            translation: item.significato,
-                            sourceLang: targetLang,
-                            targetLang: nativeLang,
-                            synonyms: [],
-                            exampleSource: item.esempio || '',
-                            exampleTranslation: '',
-                            origin: 'special_section',
-                            originDetail: currentSec.nome,
-                            createdAt: Date.now(),
-                            lastReviewedAt: null,
-                            box: 1,
-                            nextReviewAt: Date.now(),
-                            correctStreak: 0,
-                            wrongCount: 0,
-                          };
-                          onSaveErrorVocab(vocabItem);
-                        }}
-                        className="text-xs font-bold text-primary hover:underline shrink-0 font-display cursor-pointer bg-primary/15 px-2.5 py-1 rounded-lg"
-                        title="Salva in tana"
-                      >
-                        + Tana 📥
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
-        </div>
-      ) : activeTab === 'irregular' ? (
-        /* Irregular Verbs Reference List */
-        <div className="space-y-4">
-          <div className="bento-card space-y-3">
-            <span className="badge-leaf">Consultazione</span>
-            <h2 className="font-extrabold font-display text-2xl text-ink">Tabella Verbi Irregolari</h2>
+          <label className="relative block mt-4">
+            <Search className="w-5 h-5 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
-              type="text"
-              value={verbFilter}
-              onChange={(e) => setVerbFilter(e.target.value)}
-              placeholder="Cerca verbo (es. write, pensare)..."
-              className="w-full p-3.5 rounded-xl bg-ground border border-line/30 focus:outline-none focus:border-primary text-sm font-medium text-ink"
+              type="search"
+              value={specialQuery}
+              onChange={(e) => setSpecialQuery(e.target.value)}
+              placeholder={`Cerca in ${section.nome}`}
+              className="input-tana pl-11"
             />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {filteredVerbs.map((v, idx) => (
-              <div key={idx} className="bento-card p-4 flex items-center justify-between text-xs">
-                <div>
-                  <div className="font-extrabold text-sm text-ink font-display">
-                    {v.base} <span className="font-normal text-xs text-ink/60">({v.translation})</span>
-                  </div>
-                  <div className="text-xs text-moss-ink mt-1 font-medium">
-                    Past: <strong>{v.pastSimple}</strong> | Part: <strong>{v.pastParticiple}</strong>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : selectedTopic ? (
-        /* Topic Detail & Exercise Practice Mode */
-        <div className="space-y-6 animate-fade-in max-w-2xl mx-auto">
-          <button
-            onClick={() => setSelectedTopic(null)}
-            className="text-xs font-bold text-moss-ink font-display hover:text-primary cursor-pointer transition-colors"
-          >
-            ← Torna al syllabus
-          </button>
-
-          {/* Theory Bento Card */}
-          <div className="bento-card space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="badge-leaf bg-primary text-on-primary">
-                Livello {selectedTopic.level}
-              </span>
-              <button
-                onClick={handleRegenerateRequest}
-                className="text-xs font-bold text-primary font-display hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                🔄 Aggiorna esercizi
-              </button>
-            </div>
-
-            <h2 className="text-2xl font-extrabold font-display text-ink">
-              {selectedTopic.name}
-            </h2>
-
-            <p className="text-sm text-ink/90 leading-relaxed font-medium">
-              {selectedTopic.summary}
-            </p>
-
-            <div className="bg-ground p-4 rounded-2xl space-y-1.5 border border-line/25">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-moss-ink font-display">Esempi pratici:</span>
-              {selectedTopic.examples.map((ex, idx) => (
-                <p key={idx} className="text-xs italic text-ink/90 font-medium">
-                  • "{ex}"
-                </p>
-              ))}
-            </div>
-          </div>
-
-          {/* Exercises Section */}
-          {isLoading ? (
-            <div className="bento-card text-center py-10 space-y-3">
-              <Mascot pose="thinking" size={120} speechBubble="Sto preparando gli esercizi per questo argomento..." />
-              <p className="text-xs text-ink/70 font-medium">Un attimo di pazienza per la tana...</p>
-            </div>
-          ) : exercises.length > 0 ? (
-            <div className="space-y-4">
-              <div className="flex justify-between items-center text-xs font-bold text-ink/70 font-display">
-                <span>Esercizio {currentExIndex + 1} di {exercises.length}</span>
-                <div className="flex gap-1">
-                  {exercises.map((_, idx) => (
-                    <div
-                      key={idx}
-                      className={`w-3 h-3 rounded-full ${
-                        checkedAnswers[idx] ? 'bg-moss' : 'bg-moss/20'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Single Exercise Card */}
-              {(() => {
-                const ex = exercises[currentExIndex];
-                const isChecked = checkedAnswers[currentExIndex];
-                const userAns = userAnswers[currentExIndex] || '';
-                const isCorrect = userAns.trim().toLowerCase() === ex.rispostaCorretta.trim().toLowerCase();
-
-                return (
-                  <div className="bento-card space-y-4">
-                    <p className="font-extrabold text-lg text-ink font-display">
-                      {ex.domanda}
-                    </p>
-
-                    {ex.tipo === 'multiple_choice' && ex.opzioni ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {ex.opzioni.map((opt, oIdx) => (
-                          <button
-                            key={oIdx}
-                            onClick={() => setUserAnswers((prev) => ({ ...prev, [currentExIndex]: opt }))}
-                            disabled={isChecked}
-                            className={`p-4 rounded-2xl text-left text-sm font-bold font-display border-2 transition-all cursor-pointer ${
-                              userAns === opt
-                                ? 'bg-primary border-primary text-on-primary'
-                                : 'bg-ground border-line/30 hover:border-primary text-ink'
-                            }`}
-                          >
-                            {opt}
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <input
-                        type="text"
-                        value={userAns}
-                        onChange={(e) => setUserAnswers((prev) => ({ ...prev, [currentExIndex]: e.target.value }))}
-                        disabled={isChecked}
-                        placeholder="Scrivi qui la tua risposta..."
-                        className="w-full p-4 rounded-2xl bg-ground border-2 border-line/30 focus:border-primary focus:outline-none text-base text-ink font-medium"
-                      />
-                    )}
-
-                    {!isChecked ? (
-                      <button
-                        onClick={() => handleCheckAnswer(currentExIndex)}
-                        disabled={!userAns.trim()}
-                        className="btn-zucca w-full py-4 text-base disabled:opacity-50"
-                      >
-                        Verifica Risposta ⚡
-                      </button>
-                    ) : (
-                      <div
-                        className={`p-4 rounded-2xl border-2 space-y-2 text-xs ${
-                          isCorrect
-                            ? 'bg-ground border-line'
-                            : 'bg-ground border-primary'
-                        }`}
-                      >
-                        <div className={`font-extrabold font-display text-base ${isCorrect ? 'text-moss-ink' : 'text-primary'}`}>
-                          {isCorrect ? '✨ Esatto!' : `💡 Risposta: "${ex.rispostaCorretta}"`}
-                        </div>
-                        <p className="text-ink/90 text-xs sm:text-sm leading-relaxed">{ex.spiegazione}</p>
-
-                        {currentExIndex < exercises.length - 1 ? (
-                          <button
-                            onClick={() => setCurrentExIndex((prev) => prev + 1)}
-                            className="btn-zucca w-full py-3 text-sm mt-2"
-                          >
-                            Esercizio successivo →
-                          </button>
-                        ) : (
-                          <button
-                            onClick={handleFinishSet}
-                            className="btn-zucca w-full py-3 text-sm mt-2"
-                          >
-                            Set completato! Torna al Syllabus 🎉
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-          ) : null}
-        </div>
-      ) : (
-        /* Syllabus Topic List categorized or filtered by level */
-        <div className="space-y-6">
-          {/* Level Filter Bar */}
-          <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar pb-1">
-            <div className="flex items-center gap-1.5 bg-ground p-1 rounded-2xl border border-line/30 shadow-xs">
-              {(['TUTTI', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const).map((lvl) => {
-                const isSelected = selectedLevelFilter === lvl;
-                const isUserActiveLevel = activeStudyLevel === lvl;
-                return (
-                  <button
-                    key={lvl}
-                    onClick={() => setSelectedLevelFilter(lvl)}
-                    className={`px-3 py-1.5 rounded-xl font-bold font-display text-xs transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 ${
-                      isSelected
-                        ? 'bg-primary text-on-primary shadow-xs'
-                        : 'text-ink/70 hover:text-ink hover:bg-surface'
-                    }`}
-                  >
-                    <span>{lvl === 'TUTTI' ? 'Tutti i livelli' : lvl}</span>
-                    {isUserActiveLevel && <span className="text-[10px]" title="Il tuo livello attivo">🎯</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {selectedLevelFilter === 'TUTTI' ? (
-            categories.map((cat) => {
-              const topics = allTopics.filter((t) => t.category === cat);
+          </label>
+          <ul className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card mt-4">
+            {entries.map((entry, i) => {
+              const entryKey = `${section.id}_${entry.voce}`;
+              const saved = savedEntries.has(entryKey);
               return (
-                <div key={cat} className="space-y-3">
-                  <div className="flex items-center gap-2 px-1">
-                    <span className="badge-leaf">Livello {cat}</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {topics.map((t) => {
-                      const prog = grammarProgress[t.id];
-                      const isPassed = prog?.passed;
-                      const isLastActive = lastActiveTopicId === t.id;
-                      const isMatchingActiveLevel = activeStudyLevel === t.level;
-
-                      return (
-                        <div
-                          key={t.id}
-                          onClick={() => startTopicExercises(t)}
-                          className={`bento-card hover:border-primary cursor-pointer flex items-center justify-between gap-3 group relative overflow-hidden transition-all ${
-                            isPassed
-                              ? 'border-2 border-line bg-ground'
-                              : isMatchingActiveLevel
-                              ? 'border-2 border-primary/60 bg-ground'
-                              : ''
-                          }`}
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1 flex-wrap">
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-primary/20 text-primary font-display">
-                                {t.level}
-                              </span>
-                              {isMatchingActiveLevel && (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-moss/30 text-moss-ink font-display">
-                                  🎯 Tuo livello
-                                </span>
-                              )}
-                              {isPassed && (
-                                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-moss text-on-moss font-display">
-                                  ✓ Superato
-                                </span>
-                              )}
-                              {prog && prog.bestScorePercent !== undefined && (
-                                <span className="text-[10px] font-bold text-ink/60 font-display">
-                                  Best: {prog.bestScorePercent}%
-                                </span>
-                              )}
-                            </div>
-                            <h3 className="font-extrabold text-base text-ink font-display truncate">
-                              {t.name}
-                            </h3>
-                            <p className="text-xs text-ink/70 line-clamp-2 mt-1 font-medium">
-                              {t.summary}
-                            </p>
-                          </div>
-
-                          {/* Mascot indicator for last active topic */}
-                          {isLastActive && (
-                            <div className="shrink-0 flex items-center gap-1 bg-ground px-2 py-1 rounded-xl border border-line/40 shadow-xs">
-                              <span className="text-sm">🦝</span>
-                              <span className="text-[10px] font-bold text-moss-ink">Qui</span>
-                            </div>
-                          )}
-
-                          <span className="text-primary font-bold text-xl group-hover:translate-x-1 transition-transform shrink-0">
-                            →
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })
-          ) : selectedLevelFilter === activeStudyLevel ? (
-            /* Dual-Group Display: Active Level (Consolidation) + Advance Level (i+1 ~30%) */
-            (() => {
-              const activeTopics = allTopics.filter((t) => t.level === activeStudyLevel);
-              const nextTopics = nextStudyLevel ? allTopics.filter((t) => t.level === nextStudyLevel) : [];
-              const advanceCount = Math.max(1, Math.round(activeTopics.length * 0.3));
-              const advanceTopics = nextTopics.slice(0, advanceCount);
-
-              return (
-                <div className="space-y-8">
-                  {/* Sezione 1: Il tuo livello (livello attivo) */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between px-1">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="badge-leaf bg-moss text-on-moss">
-                            Il tuo livello ({activeStudyLevel})
-                          </span>
-                          <span className="text-xs font-bold text-moss-ink font-display">
-                            Consolidamento
-                          </span>
-                        </div>
-                        <p className="text-xs text-ink/70 font-medium">
-                          Tutti gli argomenti fondamentali per consolidare il tuo livello attuale.
-                        </p>
-                      </div>
-                      <span className="text-xs font-bold text-ink/60 font-display">
-                        {activeTopics.length} {activeTopics.length === 1 ? 'argomento' : 'argomenti'}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {activeTopics.map((t) => {
-                        const prog = grammarProgress[t.id];
-                        const isPassed = prog?.passed;
-                        const isLastActive = lastActiveTopicId === t.id;
-
-                        return (
-                          <div
-                            key={t.id}
-                            onClick={() => startTopicExercises(t)}
-                            className={`bento-card hover:border-primary cursor-pointer flex items-center justify-between gap-3 group relative overflow-hidden transition-all ${
-                              isPassed
-                                ? 'border-2 border-line bg-ground'
-                                : 'border-2 border-line/30 hover:border-primary'
-                            }`}
-                          >
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-moss/30 text-moss-ink font-display">
-                                  {t.level}
-                                </span>
-                                {isPassed && (
-                                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-moss text-on-moss font-display">
-                                    ✓ Superato
-                                  </span>
-                                )}
-                                {prog && prog.bestScorePercent !== undefined && (
-                                  <span className="text-[10px] font-bold text-ink/60 font-display">
-                                    Best: {prog.bestScorePercent}%
-                                  </span>
-                                )}
-                              </div>
-                              <h3 className="font-extrabold text-base text-ink font-display truncate">
-                                {t.name}
-                              </h3>
-                              <p className="text-xs text-ink/70 line-clamp-2 mt-1 font-medium">
-                                {t.summary}
-                              </p>
-                            </div>
-
-                            {isLastActive && (
-                              <div className="shrink-0 flex items-center gap-1 bg-ground px-2 py-1 rounded-xl border border-line/40 shadow-xs">
-                                <span className="text-sm">🦝</span>
-                                <span className="text-[10px] font-bold text-moss-ink">Qui</span>
-                              </div>
-                            )}
-
-                            <span className="text-primary font-bold text-xl group-hover:translate-x-1 transition-transform shrink-0">
-                              →
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Sezione 2: Un passo avanti (livello successivo i+1 ~30%) */}
-                  {nextStudyLevel && advanceTopics.length > 0 && activeStudyLevel !== 'C2' && (
-                    <div className="space-y-3 pt-2">
-                      <div className="flex items-center justify-between px-1">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="badge-leaf bg-primary text-on-primary">
-                              Un passo avanti ({nextStudyLevel})
-                            </span>
-                            <span className="text-xs font-bold text-primary font-display">
-                              ✨ Avanzamento (i+1)
-                            </span>
-                          </div>
-                          <p className="text-xs text-ink/70 font-medium">
-                            Argomenti selezionati in anticipo ({advanceTopics.length} di {nextTopics.length}) per iniziare a esplorare il livello {nextStudyLevel}.
-                          </p>
-                        </div>
-                        <span className="text-xs font-bold text-primary font-display bg-primary/15 px-2 py-0.5 rounded-full">
-                          Facoltativo
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {advanceTopics.map((t) => {
-                          const prog = grammarProgress[t.id];
-                          const isPassed = prog?.passed;
-                          const isLastActive = lastActiveTopicId === t.id;
-
-                          return (
-                            <div
-                              key={t.id}
-                              onClick={() => startTopicExercises(t)}
-                              className={`bento-card cursor-pointer flex items-center justify-between gap-3 group relative overflow-hidden transition-all border-2 border-primary/40 hover:border-primary bg-ground ${
-                                isPassed ? 'border-line' : ''
-                              }`}
-                            >
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-primary/20 text-primary font-display">
-                                    {t.level} • Avanzato
-                                  </span>
-                                  {isPassed ? (
-                                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-moss text-on-moss font-display">
-                                      ✓ Superato
-                                    </span>
-                                  ) : (
-                                    <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-primary/15 text-primary font-display">
-                                      ✨ i+1
-                                    </span>
-                                  )}
-                                  {prog && prog.bestScorePercent !== undefined && (
-                                    <span className="text-[10px] font-bold text-ink/60 font-display">
-                                      Best: {prog.bestScorePercent}%
-                                    </span>
-                                  )}
-                                </div>
-                                <h3 className="font-extrabold text-base text-ink font-display truncate">
-                                  {t.name}
-                                </h3>
-                                <p className="text-xs text-ink/70 line-clamp-2 mt-1 font-medium">
-                                  {t.summary}
-                                </p>
-                              </div>
-
-                              {isLastActive && (
-                                <div className="shrink-0 flex items-center gap-1 bg-surface px-2 py-1 rounded-xl border border-line/40 shadow-xs">
-                                  <span className="text-sm">🦝</span>
-                                  <span className="text-[10px] font-bold text-moss-ink">Qui</span>
-                                </div>
-                              )}
-
-                              <span className="text-primary font-bold text-xl group-hover:translate-x-1 transition-transform shrink-0">
-                                →
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()
-          ) : (
-            /* Single specific level filter chosen by user */
-            (() => {
-              const filteredTopics = allTopics.filter((t) => t.level === selectedLevelFilter);
-              return (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-2">
-                      <span className="badge-leaf bg-moss text-on-moss">Livello {selectedLevelFilter}</span>
-                      {activeStudyLevel === selectedLevelFilter && (
-                        <span className="text-xs font-bold text-moss-ink font-display">
-                          (Il tuo livello di studio attivo)
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-xs font-bold text-ink/60 font-display">
-                      {filteredTopics.length} {filteredTopics.length === 1 ? 'argomento' : 'argomenti'}
+                <li key={`${entry.voce}_${i}`} className="flex items-start gap-3 px-4 py-3">
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-word text-lg font-semibold leading-tight" lang={targetLang}>
+                      {entry.voce}
                     </span>
-                  </div>
-
-                  {filteredTopics.length === 0 ? (
-                    <div className="bento-card text-center py-8">
-                      <p className="text-xs font-medium text-ink/70">
-                        Nessun argomento specifico trovato per il livello {selectedLevelFilter}.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {filteredTopics.map((t) => {
-                        const prog = grammarProgress[t.id];
-                        const isPassed = prog?.passed;
-                        const isLastActive = lastActiveTopicId === t.id;
-
-                        return (
-                          <div
-                            key={t.id}
-                            onClick={() => startTopicExercises(t)}
-                            className={`bento-card hover:border-primary cursor-pointer flex items-center justify-between gap-3 group relative overflow-hidden transition-all ${
-                              isPassed ? 'border-2 border-line bg-ground' : ''
-                            }`}
-                          >
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-primary/20 text-primary font-display">
-                                  {t.level}
-                                </span>
-                                {isPassed && (
-                                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-moss text-on-moss font-display">
-                                    ✓ Superato
-                                  </span>
-                                )}
-                                {prog && prog.bestScorePercent !== undefined && (
-                                  <span className="text-[10px] font-bold text-ink/60 font-display">
-                                    Best: {prog.bestScorePercent}%
-                                  </span>
-                                )}
-                              </div>
-                              <h3 className="font-extrabold text-base text-ink font-display truncate">
-                                {t.name}
-                              </h3>
-                              <p className="text-xs text-ink/70 line-clamp-2 mt-1 font-medium">
-                                {t.summary}
-                              </p>
-                            </div>
-
-                            {isLastActive && (
-                              <div className="shrink-0 flex items-center gap-1 bg-ground px-2 py-1 rounded-xl border border-line/40 shadow-xs">
-                                <span className="text-sm">🦝</span>
-                                <span className="text-[10px] font-bold text-moss-ink">Qui</span>
-                              </div>
-                            )}
-
-                            <span className="text-primary font-bold text-xl group-hover:translate-x-1 transition-transform shrink-0">
-                              →
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                    <span className="block leading-snug mt-0.5">{entry.significato}</span>
+                    {entry.esempio && (
+                      <span className="block text-sm text-muted font-word italic leading-snug mt-1" lang={targetLang}>
+                        {entry.esempio}
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={saved}
+                    onClick={() => {
+                      onSaveErrorVocab({
+                        id: randomId('special'),
+                        term: entry.voce,
+                        translation: entry.significato,
+                        sourceLang: targetLang as 'it' | 'en',
+                        targetLang: nativeLang as 'it' | 'en',
+                        synonyms: [],
+                        exampleSource: entry.esempio || '',
+                        exampleTranslation: '',
+                        origin: 'special_section',
+                        originDetail: section.nome,
+                        createdAt: Date.now(),
+                        lastReviewedAt: null,
+                        box: 1,
+                        nextReviewAt: Date.now(),
+                        correctStreak: 0,
+                        wrongCount: 0,
+                      });
+                      setSavedEntries((prev) => new Set(prev).add(entryKey));
+                    }}
+                    className={`shrink-0 h-10 px-3 rounded-full text-sm font-bold flex items-center gap-1 cursor-pointer ${
+                      saved ? 'text-ok-ink' : 'bg-primary/10 text-primary'
+                    }`}
+                    aria-label={saved ? `${entry.voce} salvata nella tana` : `Salva ${entry.voce} nella tana`}
+                  >
+                    {saved ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                    {saved ? 'In tana' : 'Tana'}
+                  </button>
+                </li>
               );
-            })()
-          )}
-        </div>
+            })}
+            {entries.length === 0 && <li className="px-4 py-4 text-muted">Nessuna voce trovata.</li>}
+          </ul>
+        </>
       )}
 
-      {/* Confirmation Modal for Regenerate */}
-      {showConfirmModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-surface rounded-3xl p-6 max-w-sm w-full space-y-4 text-center border-2 border-line/50">
-            <Mascot pose="thinking" size={90} />
-            <h3 className="text-lg font-extrabold font-display text-ink">Aggiornare il set?</h3>
-            <p className="text-xs text-ink/80 leading-relaxed">
-              Hai ancora alcuni esercizi da completare in questo set. Vuoi sostituirli con un nuovo set generato?
-            </p>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setShowConfirmModal(false)}
-                className="btn-secondary flex-1 py-3 text-xs"
-              >
-                Annulla
-              </button>
-              <button
-                onClick={confirmRegenerate}
-                className="btn-zucca flex-1 py-3 text-xs"
-              >
-                Sì, aggiorna
-              </button>
-            </div>
-          </div>
-        </div>
+      {tab === 'irregular' && (
+        <>
+          <label className="relative block mt-4">
+            <Search className="w-5 h-5 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={verbQuery}
+              onChange={(e) => setVerbQuery(e.target.value)}
+              placeholder="Cerca un verbo (write, pensare…)"
+              className="input-tana pl-11"
+            />
+          </label>
+          <ul className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card mt-4">
+            {verbs.map((v, i) => (
+              <li key={`${v.base}_${i}`} className="flex items-center gap-3 px-4 py-3">
+                <span className="flex-1 min-w-0">
+                  <span className="block font-word text-lg font-semibold leading-tight" lang={targetLang}>
+                    {v.base}, {v.pastSimple}, {v.pastParticiple}
+                  </span>
+                  <span className="block text-sm text-muted mt-0.5">{v.translation}</span>
+                </span>
+                {speechOk && (
+                  <button
+                    type="button"
+                    onClick={() => speak(`${v.base}, ${v.pastSimple}, ${v.pastParticiple}`, targetLang, { rate: 0.85 })}
+                    className="shrink-0 w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer"
+                    aria-label={`Ascolta ${v.base}`}
+                  >
+                    <Volume2 className="w-5 h-5" />
+                  </button>
+                )}
+              </li>
+            ))}
+            {verbs.length === 0 && <li className="px-4 py-4 text-muted">Nessun verbo trovato.</li>}
+          </ul>
+        </>
       )}
     </div>
   );

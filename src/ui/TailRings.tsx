@@ -25,12 +25,15 @@ export const TailProgress: React.FC<TailProgressProps> = ({ value, label, classN
       aria-label={label || 'Avanzamento'}
     >
       <div
-        className="h-full rounded-full transition-[width] duration-500 ease-out"
+        className="relative h-full rounded-full overflow-hidden transition-[width] duration-500 ease-out"
         style={{
           width: `${Math.max(pct, 5)}%`,
           backgroundImage: 'repeating-linear-gradient(90deg, var(--ring-dark) 0 11px, var(--ring-light) 11px 18px)',
         }}
-      />
+      >
+        {/* A glint runs along the tail every time it grows */}
+        {pct > 0 && <span key={Math.round(pct * 10)} className="tail-shine" />}
+      </div>
     </div>
   );
 };

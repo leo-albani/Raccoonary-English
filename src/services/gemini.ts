@@ -155,6 +155,18 @@ export async function generateGrammarExercises(
   targetName?: string,
   nativeName?: string
 ): Promise<Exercise[]> {
+  return (await generateGrammarLesson(topicName, level, targetLang, nativeLang, targetName, nativeName)).exercises;
+}
+
+/** The explanation written for the topic together with its exercises (the explanation used to be thrown away). */
+export async function generateGrammarLesson(
+  topicName: string,
+  level: string = 'A1',
+  targetLang?: string,
+  nativeLang?: string,
+  targetName?: string,
+  nativeName?: string
+): Promise<{ theory: string; exercises: Exercise[]; fallback: boolean }> {
   const res = await fetch('/api/generate-grammar', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -167,8 +179,9 @@ export async function generateGrammarExercises(
 
   const data = await res.json();
   const rawList: any[] = data.exercises || [];
+  const theory = typeof data.theory === 'string' ? data.theory : '';
 
-  return rawList
+  const exercises = rawList
     .map((ex, idx) => {
       const q = (ex.domanda || ex.question || ex.frase || ex.instruction || '').trim();
       const a = (ex.rispostaCorretta || ex.correctAnswer || ex.correctSentence || '').trim();
@@ -210,9 +223,13 @@ export async function generateGrammarExercises(
         options: opts,
         scrambledWords: scrambled.length > 0 ? scrambled : undefined,
         correctSentence: ex.correctSentence || a,
+        instruction: typeof ex.instruction === 'string' && ex.instruction.trim() ? ex.instruction.trim() : undefined,
+        accepted: Array.isArray(ex.accepted) ? ex.accepted : Array.isArray(ex.acceptedAnswers) ? ex.acceptedAnswers : undefined,
       } as Exercise;
     })
     .filter((ex) => ex.domanda && ex.domanda.length >= 3 && ex.rispostaCorretta && ex.rispostaCorretta.length >= 1);
+
+  return { theory, exercises, fallback: Boolean(data.fallback) };
 }
 
 export async function generateReadingText(

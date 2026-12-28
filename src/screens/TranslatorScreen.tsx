@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { List } from 'lucide-react';
 import { Translator } from '../components/Translator';
 import { TanaManager } from '../components/TanaManager';
 import { UserProfile, VocabItem, ExerciseError } from '../types';
@@ -40,43 +41,21 @@ export const TranslatorScreen: React.FC<TranslatorScreenProps> = ({
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6 pb-20 pt-16 sm:pt-14">
-      {/* Screen Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface p-5 sm:p-6 rounded-3xl border-2 border-line/30 shadow-xl text-ink">
-        <div className="space-y-1.5 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="badge-leaf">Dizionario & Traduzione</span>
-            <span className="text-xs font-extrabold text-moss-ink font-display">
-              {nativeLangObj.flag} ↔ {activeLang.flag} {activeLang.name}
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black font-display text-ink">
-            La mia tana & Traduttore 📚
-          </h1>
-          <p className="text-xs sm:text-sm text-ink/75 font-medium leading-relaxed max-w-xl">
-            Cerca e traduci vocaboli o frasi, tocca ogni termine per scoprirne le sfumature e consulta tutte le parole salvate nella tua tana.
-          </p>
-
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                playSound('acorn');
-                setShowTanaManagerModal(true);
-              }}
-              id="btn-translator-open-tana"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-ground hover:bg-surface border-2 border-line/40 hover:border-primary text-ink text-xs sm:text-sm font-black font-display cursor-pointer transition-all shadow-md active:scale-95 group"
-            >
-              <span className="text-base group-hover:scale-110 transition-transform">📖</span>
-              <span>Gestisci le parole in tana ({vocabItems.length})</span>
-              <span className="text-moss-ink group-hover:text-primary transition-colors">→</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="hidden sm:block shrink-0">
-          <Mascot pose="thinking" size={85} activeOutfit={user.activeOutfit} />
-        </div>
+    <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-28 space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Traduttore</h1>
+        <button
+          type="button"
+          onClick={() => {
+            playSound('acorn');
+            setShowTanaManagerModal(true);
+          }}
+          id="btn-translator-open-tana"
+          className="flex items-center gap-1.5 h-10 px-3 rounded-full border border-edge bg-surface text-sm font-bold cursor-pointer"
+        >
+          <List className="w-4 h-4" />
+          Le mie parole, {vocabItems.length}
+        </button>
       </div>
 
       {/* Embedded Full Translator Component */}

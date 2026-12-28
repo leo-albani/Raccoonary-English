@@ -1,19 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import {
-  ArrowLeft,
-  Sparkles,
-  Check,
-  Lock,
-  Trophy,
-  BookOpen,
-  TreePine,
-  Compass,
-  Target,
-  ChevronRight,
-  RotateCcw,
-  Play,
-  Layers,
-} from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { BookOpenText, Check, Flag, Flame, GraduationCap, Nut, RotateCcw, Trophy } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
 import { UserProfile, CEFRLevel, GrammarTopicProgress, VocabItem, LessonPath, LessonItem, GrammarTopic, ExerciseError } from '../types';
 import { GRAMMAR_SYLLABUS } from '../data/grammarSyllabus';
@@ -79,6 +65,13 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
   const [activeLesson, setActiveLesson] = useState<LessonItem | null>(null);
   const [showCheckpointModal, setShowCheckpointModal] = useState<boolean>(false);
   const [showMiniTestModal, setShowMiniTestModal] = useState<boolean>(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const currentRef = useRef<HTMLButtonElement>(null);
+
+  // Open on the lesson you are at, not at the top of the path
+  useEffect(() => {
+    if (!loadingPath) currentRef.current?.scrollIntoView({ block: 'center' });
+  }, [loadingPath]);
 
   // Load or Initialize Path
   useEffect(() => {
@@ -198,414 +191,194 @@ export const PathwayScreen: React.FC<PathwayScreenProps> = ({
   // Topics summary for checkpoint generator
   const topicsSummary = lezioni.map((l) => `${l.tipo}: ${l.title || l.argomentoRiferimento}`);
 
-  return (
-    <div className="fixed inset-0 z-50 bg-ground text-ink flex flex-col overflow-hidden select-none animate-in fade-in duration-200">
-      {/* Top sticky navigation bar */}
-      {/* Header with prominent Back Button to Tana */}
-      <header className="shrink-0 bg-surface/95 border-b border-line/30 backdrop-blur-md px-3 sm:px-6 py-3 flex items-center justify-between z-20 shadow-lg sticky top-0">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            id="btn-close-pathway"
-            className="px-3 sm:px-4 py-2 rounded-2xl bg-ground border-2 border-line/40 hover:border-primary text-ink flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-all active:scale-95 shadow-md group"
-            title="Indietro"
-          >
-            <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 text-primary group-hover:-translate-x-0.5 transition-transform" />
-            <span className="font-extrabold font-display text-xs sm:text-sm">Indietro</span>
-          </button>
+  // What sits on the path: the eight lessons, then the checkpoint, then the test for the next level.
+  type Stop =
+    | { kind: 'lesson'; lesson: LessonItem; state: 'done' | 'current' | 'locked' }
+    | { kind: 'checkpoint'; state: 'done' | 'current' | 'locked' }
+    | { kind: 'test'; state: 'current' | 'locked' };
 
-          <div className="hidden sm:block">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-moss-ink font-display">
-                Percorso Guidato CEFR
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-moss text-on-moss text-[10px] font-black font-display">
-                Livello {currentStudyLevel}
-              </span>
-            </div>
-            <h1 className="text-sm font-extrabold font-display text-ink leading-tight flex items-center gap-1.5">
-              <span>Mappa di Gioco</span>
-              <span className="text-xs font-bold text-moss-ink font-display">
-                ({completedCount}/8 superate)
-              </span>
+  const stops: Stop[] = [
+    ...lezioni.map((lesson, i): Stop => {
+      const unlocked = i === 0 || lezioni[i - 1].stato === 'completata';
+      return { kind: 'lesson', lesson, state: lesson.stato === 'completata' ? 'done' : unlocked ? 'current' : 'locked' };
+    }),
+    { kind: 'checkpoint', state: lessonPath?.checkpointSuperato === true ? 'done' : allLessonsCompleted ? 'current' : 'locked' },
+    ...(nextLevel ? [{ kind: 'test', state: lessonPath?.checkpointSuperato === true ? 'current' : 'locked' } as Stop] : []),
+  ];
+  const currentIndex = stops.findIndex((s) => s.state === 'current');
+
+  // The path snakes left and right like a trail.
+  const OFFSETS = [0, -48, -76, -48, 0, 48, 76, 48];
+  const stopKey = (s: Stop) => (s.kind === 'lesson' ? s.lesson.id : s.kind);
+
+  const describe = (s: Stop): { title: string; note: string; action: string; Icon: typeof Nut } => {
+    if (s.kind === 'lesson') {
+      const Icon = s.lesson.tipo === 'vocabolario' ? Nut : s.lesson.tipo === 'lettura' ? BookOpenText : GraduationCap;
+      const type = s.lesson.tipo === 'vocabolario' ? 'Vocaboli' : s.lesson.tipo === 'lettura' ? 'Lettura' : 'Grammatica';
+      return {
+        title: s.lesson.title || s.lesson.argomentoRiferimento,
+        note: `Lezione ${s.lesson.ordine} di ${lezioni.length}, ${type.toLowerCase()}`,
+        action: s.state === 'done' ? 'Rifai la lezione' : 'Inizia la lezione',
+        Icon,
+      };
+    }
+    if (s.kind === 'checkpoint') {
+      return {
+        title: 'Checkpoint',
+        note: '10 domande su tutto quello che hai fatto nel percorso',
+        action: s.state === 'done' ? 'Rifai il checkpoint' : 'Affronta il checkpoint',
+        Icon: Trophy,
+      };
+    }
+    return { title: `Test per il livello ${nextLevel}`, note: 'Se lo superi, il percorso riparte dal livello successivo', action: 'Fai il test', Icon: Flag };
+  };
+
+  const open = (s: Stop) => {
+    setSelected(null);
+    if (s.kind === 'lesson') setActiveLesson(s.lesson);
+    else if (s.kind === 'checkpoint') setShowCheckpointModal(true);
+    else onOpenLevelTest();
+  };
+
+  return (
+    <div className="max-w-xl mx-auto pb-32 select-none" onClick={() => setSelected(null)}>
+      {/* Numbers that matter, always in view */}
+      <div className="sticky top-0 z-20 bg-ground/95 backdrop-blur px-5 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3">
+        <div className="flex items-center justify-between gap-2 text-sm font-bold tabular-nums">
+          <span className="flex items-center gap-1.5 h-9 px-3 rounded-full bg-surface border border-edge">
+            <span className="font-word">{currentStudyLevel}</span>
+            <span className="text-muted font-medium">{CEFR_LEVEL_DETAILS[currentStudyLevel].title}</span>
+          </span>
+          <span className="flex items-center gap-2">
+            <span className="flex items-center gap-1 h-9 px-2.5 rounded-full bg-surface border border-edge" title="Giorni di fila">
+              <Flame className="w-4 h-4 text-bad" />
+              {user.streakCount || 0}
+            </span>
+            <span className="flex items-center gap-1 h-9 px-2.5 rounded-full bg-surface border border-edge" title="Ghiande">
+              <Nut className="w-4 h-4 text-reward-ink" />
+              {user.totalAcorns || 0}
+            </span>
+          </span>
+        </div>
+
+        {/* Unit banner */}
+        <div className="mt-3 rounded-2xl bg-primary text-on-primary pl-4 pr-2 py-3 flex items-center gap-3 shadow-[0_4px_0_var(--primary-deep)]">
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold opacity-80">
+              {isMaxLevel ? 'Livello C2' : `Da ${currentStudyLevel} verso ${nextLevel}`}
+            </p>
+            <h1 className="text-xl font-bold leading-tight">
+              {completedCount} di {lezioni.length || 8} lezioni fatte
             </h1>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Reinforce button */}
           <button
             type="button"
-            onClick={handleReinforcePath}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleReinforcePath();
+            }}
+            className="shrink-0 h-11 px-3.5 rounded-xl border-2 border-white/30 flex items-center gap-1.5 text-sm font-bold cursor-pointer active:scale-95 transition-transform"
             title="Genera un nuovo percorso di 8 lezioni a questo livello"
-            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-ground hover:bg-surface border border-line/40 text-moss-ink hover:text-ink text-xs font-extrabold font-display flex items-center gap-1 cursor-pointer transition-all active:scale-95"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Rinforza</span>
-          </button>
-
-          {/* Level Test Button */}
-          <button
-            type="button"
-            onClick={onOpenLevelTest}
-            className="px-3 py-1.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/40 text-primary text-xs font-extrabold font-display flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
-          >
-            <Target className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Test di livello</span>
-            <span className="sm:hidden">Test</span>
+            <RotateCcw className="w-4 h-4" />
+            Nuovo
           </button>
         </div>
-      </header>
+      </div>
 
-      {/* Main scrolling path canvas */}
-      <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 max-w-lg mx-auto w-full relative space-y-8">
-        {/* Compact Path Status Banner */}
-        <div className="bg-surface rounded-2xl p-3.5 sm:p-4 border border-line/30 shadow-md flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-xl shrink-0">🧭</span>
-            <div className="min-w-0">
-              <h2 className="text-xs sm:text-sm font-black font-display text-ink truncate">
-                {isMaxLevel ? 'Padronanza Livello C2' : `Percorso verso il livello ${nextLevel || 'C2'}`}
-              </h2>
-              <p className="text-[11px] text-ink/65 font-medium truncate">
-                8 lezioni sequenziali + Checkpoint
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-black font-display text-primary">
-              {completedCount}/8
-            </span>
-            <div className="w-12 sm:w-16 h-2 bg-ground rounded-full border border-line/30 overflow-hidden">
-              <div
-                className="h-full bg-primary transition-all duration-500 rounded-full"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          </div>
+      {loadingPath ? (
+        <div className="flex flex-col items-center gap-3 pt-20 text-center">
+          <Mascot pose="digging" size={110} />
+          <p className="font-bold">Traccio il percorso…</p>
         </div>
-
-        {/* Winding Mountain Trail */}
-        <div className="relative py-4 px-2">
-          {/* Dynamic SVG Trail Background */}
-          {(() => {
-            const xCoords = [50, 32, 46, 72, 54, 28, 44, 74, 36, 50, 50];
-            const totalNodes = lezioni.length + 2 + (nextLevel ? 1 : 0);
-            const rowHeight = 110;
-            const totalHeight = totalNodes * rowHeight;
-
-            // Generate SVG paths
-            let fullPathD = `M ${xCoords[0]} ${rowHeight * 0.5}`;
-            for (let i = 0; i < totalNodes - 1; i++) {
-              const x0 = xCoords[i % xCoords.length];
-              const y0 = i * rowHeight + rowHeight * 0.5;
-              const x1 = xCoords[(i + 1) % xCoords.length];
-              const y1 = (i + 1) * rowHeight + rowHeight * 0.5;
-              const cy1 = y0 + (y1 - y0) * 0.5;
-              const cy2 = y1 - (y1 - y0) * 0.5;
-              fullPathD += ` C ${x0} ${cy1}, ${x1} ${cy2}, ${x1} ${y1}`;
-            }
-
-            // Calculate completed segments for illuminated path
-            let completedSegments = 0;
-            for (let i = 0; i < lezioni.length; i++) {
-              if (lezioni[i].stato === 'completata') {
-                completedSegments = i + 1;
-              } else {
-                break;
-              }
-            }
-            if (lessonPath?.checkpointSuperato) {
-              completedSegments = lezioni.length + 1;
-            }
-
-            let completedPathD = `M ${xCoords[0]} ${rowHeight * 0.5}`;
-            for (let i = 0; i < Math.min(completedSegments, totalNodes - 1); i++) {
-              const x0 = xCoords[i % xCoords.length];
-              const y0 = i * rowHeight + rowHeight * 0.5;
-              const x1 = xCoords[(i + 1) % xCoords.length];
-              const y1 = (i + 1) * rowHeight + rowHeight * 0.5;
-              const cy1 = y0 + (y1 - y0) * 0.5;
-              const cy2 = y1 - (y1 - y0) * 0.5;
-              completedPathD += ` C ${x0} ${cy1}, ${x1} ${cy2}, ${x1} ${y1}`;
-            }
-
+      ) : (
+        <ol className="relative pt-8">
+          {stops.map((stop, i) => {
+            const info = describe(stop);
+            const offset = OFFSETS[i % OFFSETS.length];
+            const isCurrent = i === currentIndex;
+            const isSelected = selected === stopKey(stop);
+            const big = stop.kind !== 'lesson';
+            const look =
+              stop.state === 'done'
+                ? 'bg-reward text-on-reward shadow-[0_7px_0_#b8770e]'
+                : stop.state === 'current'
+                ? 'bg-primary text-on-primary shadow-[0_7px_0_var(--primary-deep)]'
+                : 'bg-edge text-muted shadow-[0_7px_0_color-mix(in_oklab,var(--ink)_18%,var(--edge))]';
             return (
-              <svg
-                className="absolute inset-0 w-full h-full pointer-events-none z-0"
-                viewBox={`0 0 100 ${totalHeight}`}
-                preserveAspectRatio="none"
-              >
-                <defs>
-                  <filter id="zucca-glow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="1.5" result="blur" />
-                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
-                  </filter>
-                  <linearGradient id="trail-active-grad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#E8802F" />
-                    <stop offset="100%" stopColor="#859966" />
-                  </linearGradient>
-                </defs>
-
-                {/* Base Shadow & Outer Bed */}
-                <path
-                  d={fullPathD}
-                  fill="none"
-                  stroke="#1A1512"
-                  strokeWidth="16"
-                  strokeLinecap="round"
-                />
-
-                {/* Trail Bed */}
-                <path
-                  d={fullPathD}
-                  fill="none"
-                  stroke="#2B2622"
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                />
-
-                {/* Forest dashed trail markings */}
-                <path
-                  d={fullPathD}
-                  fill="none"
-                  stroke="#6B7C4F"
-                  strokeOpacity="0.45"
-                  strokeWidth="4"
-                  strokeDasharray="4 3"
-                  strokeLinecap="round"
-                />
-
-                {/* Stepping stone dots */}
-                <path
-                  d={fullPathD}
-                  fill="none"
-                  stroke="#C99A3D"
-                  strokeOpacity="0.3"
-                  strokeWidth="2"
-                  strokeDasharray="1 6"
-                  strokeLinecap="round"
-                />
-
-                {/* Completed / Active Trail with energetic glow */}
-                {completedSegments > 0 && (
-                  <>
-                    <path
-                      d={completedPathD}
-                      fill="none"
-                      stroke="#E8802F"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      filter="url(#zucca-glow)"
-                    />
-                    <path
-                      d={completedPathD}
-                      fill="none"
-                      stroke="#F2E8D5"
-                      strokeWidth="1.5"
-                      strokeDasharray="3 4"
-                      strokeLinecap="round"
-                    />
-                  </>
-                )}
-              </svg>
-            );
-          })()}
-
-          {/* Sequential Game Nodes positioned along the trail */}
-          <div className="relative z-10">
-            {/* 1. CURRENT ACTIVE CEFR LEVEL - STARTING BADGE (Node 0: x=50%) */}
-            <div className="h-[110px] flex items-center justify-center relative">
-              <div className="flex flex-col items-center relative">
-                <div className="relative animate-bounce mb-1">
-                  <Mascot pose="happy" size={54} />
-                </div>
-
-                {/* Start node */}
-                <div className="px-4 py-1.5 rounded-full bg-primary text-on-primary border-2 border-ink shadow-lg flex items-center gap-2 font-display">
-                  <span className="text-xs font-black">START</span>
-                  <span className="text-xs font-bold opacity-80">•</span>
-                  <span className="text-xs font-black">Livello {currentStudyLevel}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* 2. THE 8 SEQUENTIAL GUIDED LESSON NODES */}
-            {loadingPath ? (
-              <div className="py-16 text-center">
-                <p className="text-xs font-bold text-moss-ink font-display animate-pulse">
-                  Caricamento del sentiero guidato...
-                </p>
-              </div>
-            ) : (
-              lezioni.map((lesson, idx) => {
-                const xCoords = [32, 46, 72, 54, 28, 44, 74, 36];
-                const xPos = xCoords[idx % xCoords.length];
-                const isFirst = idx === 0;
-                const prevLesson = idx > 0 ? lezioni[idx - 1] : null;
-                const isUnlocked = isFirst || (prevLesson && prevLesson.stato === 'completata');
-                const isCompleted = lesson.stato === 'completata';
-                const isNextUp = isUnlocked && !isCompleted;
-
-                // Type Icon
-                let typeEmoji = '🌲';
-                let typeLabel = 'Grammatica';
-                if (lesson.tipo === 'vocabolario') {
-                  typeEmoji = '🌰';
-                  typeLabel = 'Vocab';
-                } else if (lesson.tipo === 'lettura') {
-                  typeEmoji = '📚';
-                  typeLabel = 'Lettura';
-                }
-
-                return (
+              <li key={stopKey(stop)} className={`relative flex justify-center ${big ? 'h-[128px]' : 'h-[108px]'}`}>
+                {/* The raccoon keeps you company next to the lesson you are on */}
+                {isCurrent && (
                   <div
-                    key={lesson.id}
-                    className="h-[110px] relative flex items-center"
+                    className="absolute top-0 pointer-events-none"
+                    style={{ left: offset > 0 ? '6%' : undefined, right: offset <= 0 ? '6%' : undefined }}
                   >
-                    <div
-                      style={{ left: `${xPos}%`, transform: 'translateX(-50%)' }}
-                      className="absolute flex flex-col items-center"
-                    >
-                      <div
-                        onClick={() => {
-                          if (isUnlocked) {
-                            setActiveLesson(lesson);
-                          }
-                        }}
-                        className={`flex flex-col items-center transition-all ${
-                          isUnlocked ? 'cursor-pointer group' : 'opacity-50 cursor-not-allowed'
-                        }`}
-                      >
-                        {/* Interactive circular game node */}
-                        <div className="relative">
-                          {isNextUp && (
-                            <span className="absolute -top-6 left-1/2 -translate-x-1/2 bg-primary text-on-primary font-black text-[10px] font-display px-2 py-0.5 rounded-full shadow-md whitespace-nowrap animate-bounce z-10">
-                              Tocca per iniziare!
-                            </span>
-                          )}
-
-                          <div
-                            className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center border-3 transition-transform shadow-lg ${
-                              isCompleted
-                                ? 'bg-moss text-on-moss border-line group-hover:scale-105'
-                                : isNextUp
-                                ? 'bg-primary text-on-primary border-ink ring-4 ring-primary/30 group-hover:scale-110 shadow-xl'
-                                : 'bg-ground text-ink/30 border-line/25'
-                            }`}
-                          >
-                            {isCompleted ? (
-                              <Check className="w-7 h-7 stroke-[3] text-on-primary" />
-                            ) : isUnlocked ? (
-                              <span className="text-2xl">{typeEmoji}</span>
-                            ) : (
-                              <Lock className="w-5 h-5 text-ink/35" />
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Compact text pill below the node */}
-                        <div className="mt-1 text-center max-w-[140px] sm:max-w-[160px] bg-ground/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-line/20">
-                          <span
-                            className={`text-[11px] font-black font-display block leading-tight ${
-                              isCompleted
-                                ? 'text-moss-ink'
-                                : isNextUp
-                                ? 'text-primary group-hover:underline'
-                                : 'text-ink/60'
-                            }`}
-                          >
-                            {lesson.ordine}. {typeLabel}
-                          </span>
-                          <span className="text-[10px] text-ink/80 font-medium truncate block">
-                            {lesson.title}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
+                    <Mascot pose={stop.kind === 'lesson' ? 'greeting' : 'happy'} size={104} disableEntrance />
                   </div>
-                );
-              })
-            )}
+                )}
 
-            {/* 3. CHECKPOINT NODE (Node 9: x=50%) */}
-            <div className="h-[110px] relative flex items-center justify-center">
-              <div
-                onClick={() => {
-                  if (allLessonsCompleted) {
-                    setShowCheckpointModal(true);
-                  }
-                }}
-                className={`flex flex-col items-center transition-all ${
-                  allLessonsCompleted ? 'cursor-pointer group' : 'opacity-60 cursor-not-allowed'
-                }`}
-              >
-                <div
-                  className={`w-16 h-16 sm:w-18 sm:h-18 rounded-3xl flex items-center justify-center border-3 transition-transform shadow-xl ${
-                    lessonPath?.checkpointSuperato === true
-                      ? 'bg-moss text-on-moss border-line group-hover:scale-105'
-                      : allLessonsCompleted
-                      ? 'bg-primary text-on-primary border-ink ring-4 ring-primary/30 animate-pulse group-hover:scale-110'
-                      : 'bg-ground text-ink/35 border-line/30'
-                  }`}
-                >
-                  {lessonPath?.checkpointSuperato === true ? (
-                    <Check className="w-8 h-8 stroke-[3] text-on-primary" />
-                  ) : allLessonsCompleted ? (
-                    <Trophy className="w-8 h-8 text-on-primary" />
-                  ) : (
-                    <Lock className="w-6 h-6 text-ink/40" />
+                <div className="relative" style={{ transform: `translateX(${offset}px)` }}>
+                  {isCurrent && !isSelected && (
+                    <span className="absolute -top-9 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap rounded-xl bg-surface border-2 border-edge px-3 py-1.5 text-sm font-bold text-primary animate-bob shadow-card">
+                      Inizia
+                      <span className="absolute left-1/2 -translate-x-1/2 -bottom-[7px] w-3 h-3 rotate-45 bg-surface border-r-2 border-b-2 border-edge" />
+                    </span>
                   )}
-                </div>
-
-                <div className="mt-1 text-center max-w-[180px] bg-ground/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-line/20">
-                  <span
-                    className={`text-xs font-black font-display block leading-tight ${
-                      lessonPath?.checkpointSuperato === true
-                        ? 'text-moss-ink'
-                        : allLessonsCompleted
-                        ? 'text-primary'
-                        : 'text-ink/60'
-                    }`}
+                  <button
+                    ref={isCurrent ? currentRef : undefined}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      playSound('acorn');
+                      setSelected(isSelected ? null : stopKey(stop));
+                    }}
+                    aria-label={`${info.title}. ${stop.state === 'done' ? 'Completata' : stop.state === 'current' ? 'Da fare' : 'Bloccata'}`}
+                    className={`relative flex items-center justify-center rounded-full cursor-pointer transition-transform active:translate-y-[5px] active:shadow-none ${
+                      big ? 'w-[84px] h-[76px]' : 'w-[72px] h-[64px]'
+                    } ${look} ${isCurrent ? 'ring-[6px] ring-primary/25' : ''}`}
                   >
-                    {lessonPath?.checkpointSuperato === true
-                      ? 'Checkpoint Superato ✓'
-                      : 'Checkpoint (10 Domande)'}
-                  </span>
-                  <span className="text-[10px] text-ink/80 font-medium block">
-                    {allLessonsCompleted ? 'Tocca per avviare il test' : `${completedCount}/8 lezioni completate`}
-                  </span>
+                    {stop.state === 'done' ? (
+                      <Check className="w-8 h-8" strokeWidth={3.5} />
+                    ) : (
+                      <info.Icon className={big ? 'w-9 h-9' : 'w-8 h-8'} strokeWidth={2.4} />
+                    )}
+                  </button>
                 </div>
-              </div>
-            </div>
 
-            {/* 4. NEXT CEFR GOAL / LEVEL TEST COMPACT NODE (Node 10: x=50%) */}
-            {nextLevel && (
-              <div className="h-[110px] relative flex items-center justify-center">
-                <button
-                  type="button"
-                  onClick={onOpenLevelTest}
-                  className="flex flex-col items-center group cursor-pointer"
-                >
-                  <div className="w-14 h-14 rounded-2xl bg-ground text-primary border-2 border-primary/40 group-hover:border-primary flex items-center justify-center font-black font-display text-base shadow-md group-hover:scale-105 transition-transform">
-                    <Target className="w-6 h-6" />
+                {/* What the stop is, shown when tapped */}
+                {isSelected && (
+                  <div
+                    className={`absolute z-30 left-4 right-4 ${big ? 'top-[92px]' : 'top-[80px]'} rounded-2xl p-4 animate-pop ${
+                      stop.state === 'locked' ? 'bg-edge text-ink' : stop.state === 'done' ? 'bg-reward text-on-reward' : 'bg-primary text-on-primary'
+                    } shadow-float`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <h2 className="text-lg font-bold leading-tight">{info.title}</h2>
+                    <p className="text-sm opacity-85 mt-0.5">
+                      {stop.state === 'locked'
+                        ? stop.kind === 'lesson'
+                          ? 'Finisci la lezione prima di questa per sbloccarla.'
+                          : stop.kind === 'checkpoint'
+                          ? `Si sblocca dopo le ${lezioni.length} lezioni. Te ne mancano ${lezioni.length - completedCount}.`
+                          : 'Si sblocca dopo aver superato il checkpoint.'
+                        : info.note}
+                    </p>
+                    {stop.state !== 'locked' && (
+                      <button
+                        type="button"
+                        onClick={() => open(stop)}
+                        className="mt-3 w-full h-12 rounded-xl bg-white text-[#1c2740] font-bold text-base cursor-pointer shadow-[0_3px_0_rgba(0,0,0,0.18)] active:translate-y-[3px] active:shadow-none transition-transform"
+                      >
+                        {info.action}
+                      </button>
+                    )}
                   </div>
-                  <div className="mt-1 text-center bg-ground/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-line/20">
-                    <span className="text-xs font-black text-ink/90 group-hover:text-primary transition-colors font-display block">
-                      Test Livello {nextLevel}
-                    </span>
-                    <span className="text-[10px] text-moss-ink font-medium block">
-                      Sblocca il prossimo livello →
-                    </span>
-                  </div>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </main>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
 
       {/* Guided Lesson Interactive Modal */}
       {activeLesson && (

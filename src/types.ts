@@ -197,6 +197,8 @@ export interface Exercise {
   scrambledWords?: string[];
   correctSentence?: string;
   instruction?: string;
+  /** Other answers that are just as correct (e.g. "do not" for "don't"). */
+  accepted?: string[];
   // Extra properties for matching items if applicable
   matchingPairs?: { term: string; translation: string }[];
 }

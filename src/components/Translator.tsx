@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ArrowLeftRight, Star, Volume2, X } from 'lucide-react';
 import { PhraseDeepDiveResult, TranslationResult, VocabItem, WordDeepDiveResult } from '../types';
 import { getPhraseDeepDive, getWordDeepDive, translateText } from '../services/gemini';
 import { Mascot } from '../mascot/Mascot';
@@ -342,172 +343,136 @@ export const Translator: React.FC<TranslatorProps> = ({
   };
 
   return (
-    <div className="bg-surface p-5 sm:p-6 rounded-3xl border-2 border-line/30 shadow-xl space-y-4 text-ink">
-      {/* Top Header & Language Bar */}
-      <div className="flex items-center justify-between border-b border-line/20 pb-2">
-        <span className="text-xs sm:text-sm font-black text-moss-ink uppercase tracking-wider font-display flex items-center gap-1.5">
-          <span>🦝</span> Traduttore Raccoonary
+    <div className="space-y-4 text-ink">
+      {/* Direction */}
+      <div className="flex items-center gap-2.5">
+        <span className="flex-1 h-12 rounded-2xl bg-surface border-[1.5px] border-edge flex items-center justify-center font-bold">
+          {inputLangLabel.split(' ')[0]}
         </span>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-ink bg-ground px-3 py-1 rounded-xl border border-line/30 font-display">
-            {inputLangLabel.split(' ')[0]} ➔ {outputLangLabel.split(' ')[0]}
-          </span>
-          <button
-            type="button"
-            onClick={handleSwapDirection}
-            className="p-1.5 bg-ground hover:bg-surface text-ink border border-line/30 rounded-xl text-xs font-bold cursor-pointer transition-all active:scale-95"
-            title="Inverti direzione lingua (⇄)"
-          >
-            ⇄
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleSwapDirection}
+          className="shrink-0 w-12 h-12 rounded-full bg-primary text-on-primary flex items-center justify-center cursor-pointer shadow-[0_3px_0_var(--primary-deep)] active:translate-y-[3px] active:shadow-none transition-transform"
+          aria-label="Inverti le lingue"
+        >
+          <ArrowLeftRight className="w-5 h-5" />
+        </button>
+        <span className="flex-1 h-12 rounded-2xl bg-surface border-[1.5px] border-edge flex items-center justify-center font-bold">
+          {outputLangLabel.split(' ')[0]}
+        </span>
       </div>
 
-      {/* TWO STACKED PANELS (Input & Output) */}
-      <div className="space-y-3">
-        {/* UPPER PANEL: INPUT TEXTAREA */}
-        <div className="bg-ground rounded-2xl p-3.5 sm:p-4 border-2 border-line/30 focus-within:border-primary transition-all shadow-inner space-y-2 relative">
-          <div className="flex items-center justify-between text-xs font-bold text-moss-ink font-display">
-            <span>Da: {inputLangLabel}</span>
-            <div className="flex items-center gap-2">
-              {hasSpeech && query.trim() && (
-                <button
-                  type="button"
-                  onClick={() => speakText(query, inputLangCode)}
-                  className="p-1 hover:bg-moss/20 rounded-lg text-lg text-primary cursor-pointer transition-all"
-                  title="Ascolta pronuncia testo digitato"
-                >
-                  🔊
-                </button>
-              )}
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery('');
-                    setCurrentResult(null);
-                    setTranslationError(null);
-                  }}
-                  className="text-ink/40 hover:text-ink text-xs font-bold cursor-pointer px-1"
-                  title="Cancella testo"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
+      {/* What to translate: as much room as the screen allows */}
+      <div className="bg-surface rounded-[24px] border-[1.5px] border-edge focus-within:border-primary transition-colors p-5 shadow-card">
+        <textarea
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            if (!e.target.value.trim()) {
+              setCurrentResult(null);
+              setTranslationError(null);
+            }
+          }}
+          placeholder="Scrivi una parola o una frase"
+          rows={4}
+          lang={inputLangCode.slice(0, 2)}
+          autoCapitalize="none"
+          className="w-full min-h-[8.5rem] bg-transparent text-ink placeholder:text-ink/35 font-word font-medium text-[1.6rem] leading-snug outline-none resize-none"
+        />
+        <div className="flex items-center justify-between gap-2 mt-2">
+          <div className="flex items-center gap-1.5">
+            {hasSpeech && query.trim() && (
+              <button
+                type="button"
+                onClick={() => speakText(query, inputLangCode)}
+                className="w-11 h-11 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer"
+                aria-label="Ascolta il testo"
+              >
+                <Volume2 className="w-5 h-5" />
+              </button>
+            )}
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setCurrentResult(null);
+                  setTranslationError(null);
+                }}
+                className="w-11 h-11 rounded-full bg-ink/6 text-muted flex items-center justify-center cursor-pointer"
+                aria-label="Cancella il testo"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            )}
           </div>
-
-          <textarea
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              if (!e.target.value.trim()) {
-                setCurrentResult(null);
-                setTranslationError(null);
-              }
-            }}
-            placeholder={`Scrivi o incolla una parola o frase in ${nativeName.toLowerCase()} o ${targetName.toLowerCase()}...`}
-            rows={3}
-            className="w-full bg-transparent text-ink placeholder-ink/40 font-medium text-sm sm:text-base outline-none resize-none leading-relaxed"
-          />
-        </div>
-
-        {/* MIDDLE BAR: CONTROLS & MANUAL TRANSLATE BUTTON */}
-        <div className="flex items-center justify-between gap-2 px-1">
-          <button
-            type="button"
-            onClick={handleSwapDirection}
-            className="text-xs font-bold font-display text-moss-ink bg-ground hover:bg-surface px-3 py-2 rounded-xl border border-line/30 cursor-pointer flex items-center gap-1 transition-all"
-          >
-            <span>Inverti</span>
-            <span className="text-base">⇄</span>
-          </button>
-
           <button
             type="button"
             onClick={() => handleSearchSubmit(query)}
             disabled={!query.trim() || isTranslating}
-            className="btn-zucca px-6 py-2.5 text-xs sm:text-sm shrink-0 disabled:opacity-50 flex items-center gap-2"
+            className="btn-zucca px-7 text-base"
           >
-            {isTranslating ? 'Traduzione...' : 'Traduci ⚡'}
+            {isTranslating ? 'Traduco…' : 'Traduci'}
           </button>
         </div>
+      </div>
 
-        {/* LOWER PANEL: OUTPUT DISPLAY */}
-        <div className="bg-ground rounded-2xl p-4 border-2 border-line/30 shadow-xs space-y-3 relative min-h-[110px] flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs font-bold text-moss-ink font-display">
-            <span>A: {outputLangLabel}</span>
-            <div className="flex items-center gap-2">
-              {hasSpeech && currentResult?.traduzione_principale && (
+      {/* The translation */}
+      <div className="bg-primary text-on-primary rounded-[24px] p-5 min-h-[11rem] flex flex-col shadow-[0_4px_0_var(--primary-deep)]">
+        {isTranslating ? (
+          <div className="flex-1 flex items-center gap-3">
+            <span className="w-6 h-6 border-[3px] border-current border-t-transparent rounded-full animate-spin" />
+            <p className="text-lg font-bold">Traduco…</p>
+          </div>
+        ) : translationError ? (
+          <div className="flex-1 flex flex-col justify-center gap-3">
+            <p className="text-lg font-bold leading-snug">Non sono riuscito a tradurre. Controlla la connessione e riprova.</p>
+            <button
+              type="button"
+              onClick={() => handleSearchSubmit(query)}
+              className="self-start h-11 px-5 rounded-xl bg-white text-[#1c2740] font-bold cursor-pointer"
+            >
+              Riprova
+            </button>
+          </div>
+        ) : currentResult ? (
+          <>
+            <p className="flex-1 font-word font-semibold text-[1.9rem] leading-tight text-pretty break-words animate-rise" lang={outputLangCode.slice(0, 2)}>
+              {currentResult.traduzione_principale}
+            </p>
+            <div className="flex items-center justify-between gap-2 mt-4">
+              {hasSpeech ? (
                 <button
                   type="button"
                   onClick={() => speakText(currentResult.traduzione_principale, outputLangCode)}
-                  className="p-1 hover:bg-moss/20 rounded-lg text-lg text-primary cursor-pointer transition-all"
-                  title="Ascolta pronuncia traduzione"
+                  className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center cursor-pointer"
+                  aria-label="Ascolta la traduzione"
                 >
-                  🔊
+                  <Volume2 className="w-5 h-5" />
                 </button>
+              ) : (
+                <span />
               )}
-
-              {currentResult && (
-                <button
-                  type="button"
-                  onClick={toggleMainStar}
-                  className={`p-1 rounded-xl transition-all cursor-pointer flex items-center gap-1 ${
-                    savedMainItem ? 'text-primary' : 'text-ink/40 hover:text-primary'
-                  } ${animateMainStar ? 'scale-125' : 'scale-100'}`}
-                  title={savedMainItem ? 'Rimuovi dalla tana' : 'Salva in tana'}
-                >
-                  <span className="text-lg leading-none">{savedMainItem ? '★' : '☆'}</span>
-                  <span className="text-[10px] font-bold font-display">
-                    {savedMainItem ? 'In tana' : 'Salva'}
-                  </span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={toggleMainStar}
+                className={`h-11 px-4 rounded-full flex items-center gap-2 font-bold cursor-pointer transition-transform ${
+                  savedMainItem ? 'bg-reward text-on-reward' : 'bg-white text-[#1c2740]'
+                } ${animateMainStar ? 'scale-110' : 'scale-100'}`}
+              >
+                <Star className="w-5 h-5" fill={savedMainItem ? 'currentColor' : 'none'} />
+                {savedMainItem ? 'Nella tana' : 'Salva nella tana'}
+              </button>
             </div>
-          </div>
-
-          {/* Translation Result Content */}
-          {isTranslating ? (
-            <div className="flex items-center gap-3 py-2 animate-pulse">
-              <Mascot pose="thinking" size={40} />
-              <p className="text-xs sm:text-sm font-semibold text-ink font-display">
-                Il procione sta analizzando e traducendo...
-              </p>
-            </div>
-          ) : translationError ? (
-            <div className="flex flex-col sm:flex-row items-center gap-3 py-2 text-center sm:text-left">
-              <Mascot pose="thinking" size={48} />
-              <div className="space-y-1.5 flex-1">
-                <p className="text-xs sm:text-sm font-bold text-ink font-display">
-                  Non sono riuscito a tradurre in questo momento.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => handleSearchSubmit(query)}
-                  className="px-3.5 py-1.5 bg-primary hover:bg-primary/90 text-on-primary font-black text-xs rounded-xl shadow-xs cursor-pointer transition-all inline-flex items-center gap-1.5 font-display"
-                >
-                  <span>🔄</span> Riprova
-                </button>
-              </div>
-            </div>
-          ) : currentResult ? (
-            <div className="py-1">
-              <h3 className="text-xl sm:text-2xl font-black font-display text-ink leading-snug">
-                {currentResult.traduzione_principale}
-              </h3>
-            </div>
-          ) : (
-            <p className="text-xs sm:text-sm font-medium text-ink/40 italic py-2">
-              La traduzione comparirà qui...
-            </p>
-          )}
-        </div>
+          </>
+        ) : (
+          <p className="flex-1 font-word text-[1.6rem] leading-snug opacity-60">La traduzione appare qui</p>
+        )}
       </div>
 
       {/* DETAILS BELOW PANELS (Word Tokens, Alternatives, Deep Dive) */}
       {currentResult && !isTranslating && (
-        <div className="space-y-4 pt-2 border-t border-line/20">
+        <div className="space-y-4 bg-surface rounded-[24px] border border-edge p-5 shadow-card">
           {/* Original Searched Phrase with Clickable Tokens */}
           <div>
             <p className="text-xs font-bold text-moss-ink mb-1 font-display">

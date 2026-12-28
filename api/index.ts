@@ -731,36 +731,35 @@ router.post("/generate-grammar", async (req, res) => {
     }
 
     const ai = getGeminiClient();
-    const prompt = `Genera una lezione e 10-12 esercizi grammaticali progressivi e ricchi su: "${topicName}" (Livello CEFR ${level}).
-Destinatario: studente di madrelingua ${nativeName} (${nativeLang}) che impara la lingua ${targetName} (${targetLang}).
-Includi:
-1. Una spiegazione chiara e concisa in ${nativeName} con regole, schemi ed esempi pratici in ${targetName}.
-2. 10-12 esercizi interattivi di vario tipo (mix equilibrato):
-   - "multiple_choice": domanda con 4 opzioni e 1 corretta.
-   - "fill_in_blank": frase con "___" da completare con la forma corretta.
-   - "sentence_reorder": riordina le parole per formare la frase corretta. DEVI fornire "scrambledWords": array NON VUOTO di tutte le parole o blocchi mescolati da ordinare (es. ["yesterday", "cinema", "the", "went", "to", "I"]), "correctSentence": la frase intera ordinata, e "question": la consegna in ${nativeName}.
+    const prompt = `Genera una lezione e 10 esercizi di grammatica su: "${topicName}" (livello CEFR ${level}).
+Destinatario: studente di madrelingua ${nativeName} (${nativeLang}) che impara ${targetName} (${targetLang}).
 
-REGOLE CRITICHE OBBLIGATORIE SULLA VALIDAZIONE:
-- Ogni esercizio DEVE contenere il campo "question" (o "domanda") NON VUOTO con la frase effettiva o la domanda/consegna.
-- Per il tipo "sentence_reorder", DEVI includere tassativamente "scrambledWords" con ALMENO 3 parole/pezzi separati mescolati. NON restituire MAI un array vuoto!
-- Per il tipo "multiple_choice", DEVI includere "options" con 4 opzioni distinte.
-- Per il tipo "fill_in_blank", la frase deve contenere esplicitamente "___" al posto della parola mancante. NON lasciare MAI la frase o la domanda vuota!
-- Ogni esercizio deve avere una risposta corretta non vuota e una spiegazione chiara.
+1. "theory": spiegazione in ${nativeName}, in Markdown semplice (titoletti con ##, elenchi con -, **grassetto**, al massimo una tabella). Breve e concreta: quando si usa, come si forma, 3-4 esempi in ${targetName} con traduzione, e l'errore tipico che fa un ${nativeName} con la forma giusta accanto.
 
-Rispondi SOLO in JSON con la seguente struttura esatta:
+2. "exercises": 10 esercizi in ordine di difficoltà crescente: prima riconoscere (multiple_choice), poi completare (fill_in_blank), infine costruire (sentence_reorder). Circa 4 + 3 + 3. Frasi tutte diverse, in contesti quotidiani diversi, lessico di livello ${level}.
+
+REGOLE PER TIPO
+- "multiple_choice": "question" è una frase in ${targetName} con ___ al posto della parte da scegliere (oppure una domanda breve). "options": 4 opzioni. Le 3 sbagliate devono essere gli errori che uno studente ${nativeName} fa DAVVERO su questo argomento: calco dall'italiano, forma vicina ma sbagliata, tempo o ausiliare confuso. Niente opzioni assurde o di un'altra categoria. UNA sola opzione può essere corretta: nessun'altra deve essere accettabile, nemmeno in un altro registro. Lunghezze simili.
+- "fill_in_blank": frase in ${targetName} con un solo ___. Se manca un verbo, metti la forma base tra parentesi subito dopo lo spazio, es. "She ___ (go) to school every day." Il contesto deve rendere possibile una sola risposta. "correctAnswer": solo la parola o le parole mancanti. "acceptedAnswers": tutte le forme equivalenti e corrette (es. ["don't", "do not"]).
+- "sentence_reorder": "question" è la traduzione in ${nativeName} della frase da costruire. "correctSentence": la frase in ${targetName} (da 5 a 9 parole). "scrambledWords": esattamente le parole di correctSentence, mescolate, senza punteggiatura finale. "acceptedAnswers": eventuali altri ordini ugualmente corretti.
+- "explanation" (in ${nativeName}, 1-2 frasi): perché la risposta è quella e perché l'alternativa più insidiosa è sbagliata.
+- Ogni esercizio deve avere "question" e risposta corretta non vuote.
+
+Rispondi SOLO in JSON con questa struttura:
 {
-  "theory": "Testo formattato in Markdown con spiegazione, tabelle/esempi",
+  "theory": "...",
   "exercises": [
     {
       "id": "ex_1",
       "type": "multiple_choice" | "fill_in_blank" | "sentence_reorder",
-      "instruction": "Istruzione breve in ${nativeName}",
-      "question": "Frase completa con ___ o consegna chiara",
-      "options": ["opzione1", "opzione2", "opzione3", "opzione4"],
-      "correctAnswer": "risposta esatta",
-      "scrambledWords": ["parola1", "parola2", "parola3"],
-      "correctSentence": "Frase completa ordinata",
-      "explanation": "Breve spiegazione della soluzione"
+      "instruction": "Consegna breve in ${nativeName}",
+      "question": "...",
+      "options": ["...", "...", "...", "..."],
+      "correctAnswer": "...",
+      "acceptedAnswers": ["..."],
+      "scrambledWords": ["..."],
+      "correctSentence": "...",
+      "explanation": "..."
     }
   ]
 }`;
@@ -847,6 +846,11 @@ Rispondi SOLO in JSON con la seguente struttura esatta:
           options: rawOptions,
           scrambledWords: rawScrambledWords.length > 0 ? rawScrambledWords : undefined,
           correctSentence: ex.correctSentence || rawAnswer,
+          instruction: typeof ex.instruction === "string" ? ex.instruction.trim() : "",
+          accepted: (Array.isArray(ex.acceptedAnswers) ? ex.acceptedAnswers : [])
+            .filter((a: any) => typeof a === "string" && a.trim().length > 0)
+            .map((a: string) => a.trim())
+            .slice(0, 6),
         };
       })
       .filter((ex: any) => {
@@ -872,20 +876,24 @@ Rispondi SOLO in JSON con la seguente struttura esatta:
 
     // If too few valid exercises passed validation, combine with level-appropriate fallbacks
     const fallbackList = getFallbackGrammarExercises(topicName, level);
+    // Generic exercises are a last resort only: mixed in with a real set they would test a different topic.
     let finalExercises = validatedExercises;
-    if (finalExercises.length < 8) {
+    const usedFallback = finalExercises.length < 4;
+    if (usedFallback) {
       finalExercises = [...finalExercises, ...fallbackList];
     }
 
     res.json({
-      theory: parsed.theory || `Regole ed esercizi per: ${topicName}`,
+      theory: typeof parsed.theory === "string" ? parsed.theory : "",
       exercises: finalExercises,
+      fallback: usedFallback,
     });
   } catch (err: any) {
     console.error("Error generating grammar exercises:", err);
     res.json({
-      theory: `Lezione ed esercizi su: ${req.body.topicName || "Grammatica"}`,
+      theory: "",
       exercises: getFallbackGrammarExercises(req.body.topicName || "Grammatica", req.body.level || "A1"),
+      fallback: true,
     });
   }
 });

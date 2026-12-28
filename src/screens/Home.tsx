@@ -290,7 +290,7 @@ export const Home: React.FC<HomeProps> = ({
             <h1 className="text-[1.75rem] leading-[1.15] font-bold mt-1 text-balance">{headline}</h1>
             <p className="text-sm opacity-75 mt-1.5">{subline}</p>
           </div>
-          <Mascot pose={pose} size={136} variant="blend" disableEntrance className="-mr-3 -mb-1" />
+          <Mascot pose={pose} size={136} variant="blend" mood="wave" disableEntrance className="-mr-3 -mb-1" />
         </div>
 
         <button type="button" onClick={ctaAction} className="btn-zucca w-full text-base mt-1">

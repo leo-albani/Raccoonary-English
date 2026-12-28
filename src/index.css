@@ -127,6 +127,11 @@
   --animate-pop: pop 0.32s cubic-bezier(0.3, 1.5, 0.5, 1) both;
   --animate-shake: shake 0.36s ease-in-out both;
   --animate-scale-up: pop 0.28s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  --animate-bob: bob 1.1s ease-in-out infinite;
+  --animate-screen: screen-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-cheer: cheer 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  --animate-droop: droop 0.6s ease-in-out both;
+  --animate-combo: combo 1.6s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
 
 @keyframes fade-in {
@@ -135,7 +140,7 @@
 }
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes pop {
   0% { transform: scale(0.94); }
@@ -148,6 +153,49 @@
   45% { transform: translateX(6px); }
   70% { transform: translateX(-4px); }
   88% { transform: translateX(2px); }
+}
+/* These end on `transform: none` on purpose: a lingering transform would trap position:fixed children. */
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cheer {
+  0% { transform: translateY(0) rotate(0) scale(1); }
+  30% { transform: translateY(-16px) rotate(-7deg) scale(1.08); }
+  55% { transform: translateY(0) rotate(5deg) scale(0.98); }
+  75% { transform: translateY(-6px) rotate(-2deg) scale(1.02); }
+  100% { transform: translateY(0) rotate(0) scale(1); }
+}
+@keyframes droop {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  25% { transform: rotate(-6deg) translateY(2px); }
+  60% { transform: rotate(5deg) translateY(3px); }
+}
+@keyframes wave {
+  0%, 86%, 100% { transform: rotate(0); }
+  89% { transform: rotate(-5deg); }
+  92% { transform: rotate(5deg); }
+  95% { transform: rotate(-4deg); }
+  98% { transform: rotate(3deg); }
+}
+@keyframes combo {
+  0% { opacity: 0; transform: translateY(10px) scale(0.7); }
+  18% { opacity: 1; transform: translateY(0) scale(1.12); }
+  30% { transform: scale(1); }
+  80% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-14px) scale(0.96); }
+}
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0); opacity: 1; }
+  100% { transform: translate3d(var(--drift), 108vh, 0) rotate(var(--spin)); opacity: 0.9; }
+}
+@keyframes shine {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(320%); }
+}
+@keyframes bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -6px; }
 }
 @keyframes mic-pulse {
   0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--bad) 45%, transparent); }
@@ -379,6 +427,26 @@ select {
 .mascot-blend {
   -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent 100%);
   mask-image: radial-gradient(closest-side, #000 72%, transparent 100%);
+}
+
+.confetti-piece {
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  animation-fill-mode: both;
+}
+
+/* The mascot is a still picture, so it acts with its whole body: a hop, a slump, a little wave. */
+.mascot-wave {
+  animation: raccoon-breathe 3s ease-in-out infinite, wave 6s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+
+.tail-shine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: shine 0.9s ease-out 0.25s both;
 }
 
 .mic-live {

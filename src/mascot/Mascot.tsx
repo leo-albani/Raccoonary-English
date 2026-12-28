@@ -30,6 +30,8 @@ interface MascotProps {
   onSpeechComplete?: () => void;
   /** 'medal' is the round portrait; 'blend' dissolves the picture into a canvas-coloured background. */
   variant?: 'medal' | 'blend';
+  /** A one-off reaction (hop, slump) or a standing habit (wave). Change `moodKey` to replay it. */
+  mood?: 'idle' | 'cheer' | 'droop' | 'wave';
 }
 
 export const Mascot: React.FC<MascotProps> = ({
@@ -41,6 +43,7 @@ export const Mascot: React.FC<MascotProps> = ({
   disableEntrance = false,
   onSpeechComplete,
   variant = 'medal',
+  mood = 'idle',
 }) => {
   const prefersReducedMotion = usePrefersReducedMotion();
 
@@ -111,7 +114,9 @@ export const Mascot: React.FC<MascotProps> = ({
       <div
         className={`flex items-center justify-center overflow-hidden shrink-0 relative ${
           variant === 'blend' ? 'mascot-blend' : 'rounded-full bg-tela ring-1 ring-ink/10'
-        } ${!disableBreathing ? 'raccoon-breathe' : ''}`}
+        } ${
+          mood === 'cheer' ? 'animate-cheer' : mood === 'droop' ? 'animate-droop' : mood === 'wave' ? 'mascot-wave' : !disableBreathing ? 'raccoon-breathe' : ''
+        }`}
         style={{ width: size, height: size }}
       >
         {/* Previous Image during crossfade */}

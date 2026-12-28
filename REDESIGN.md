@@ -27,10 +27,19 @@ Tutti i colori sono token in `src/index.css` (tema chiaro e scuro). Nessun color
 
 Registrazione convertita in WAV 16 kHz (`src/services/speech.ts`) e mandata a `/api/assess-pronunciation`, che restituisce punteggio, parole sbagliate e un consiglio. Fonetica e consiglio per parola da `/api/pronunciation-pack` (salvati sulla parola). Se il servizio non risponde resta l'autovalutazione a orecchio.
 
+## Fase 2 (in corso, ramo `fase-2`)
+
+- `src/ui/ExercisePlayer.tsx`: un solo componente per scelta multipla, completamento, riordino a tessere e risposta scritta; `fromLegacyExercise` adatta gli esercizi come li restituisce l'AI e garantisce che siano risolvibili. Correzione in `src/engine/gradeSentence.ts` (contrazioni equivalenti, desinenze che contano).
+- Grammatica rifatta: elenco per livello, pagina dell'argomento con la spiegazione scritta dall'AI (`src/ui/Markdown.tsx`), esercizi a tutto schermo, risultato. Gli esercizi generici di ripiego non fanno superare l'argomento.
+- Percorso rifatto come sentiero di tappe rotonde che serpeggia, con fumetto sulla tappa da fare e scheda al tocco; ha la barra di navigazione.
+- Traduttore: campi grandi a tutta larghezza, senza scheda introduttiva.
+- Movimento: `src/ui/Confetti.tsx` (coriandoli, contatore), `Mascot mood` (saltello, abbattimento, saluto), striscia "N di fila", bagliore sulla coda, vibrazione (`src/services/haptics.ts`).
+- Le animazioni finiscono con `transform: none`: un transform che resta intrappola i figli `position: fixed`.
+
 ## Da fare
 
-- Rifare con gli stessi criteri Grammatica, Letture, Scenari, Percorso, Profilo, Traduttore (oggi hanno colori e caratteri nuovi ma l'impianto vecchio, emoji comprese).
-- Le lezioni di vocabolario del Percorso usano ancora il vecchio generatore di opzioni.
+- Le lezioni del Percorso, il checkpoint e il mini test (`src/components/pathway/*`) hanno ancora l'impianto vecchio: vanno portati su `ExercisePlayer`.
+- Rifare con gli stessi criteri Letture, Scenari, Profilo, test di livello, importazione (oggi hanno colori e caratteri nuovi ma l'impianto vecchio, emoji comprese).
 - Nuovo tutorial iniziale (il vecchio indicava il menu ad hamburger ed è nascosto).
-- Le immagini del procione non sono coerenti tra le pose (in alcune è vestito, in altre no).
+- Il procione è fatto di sei immagini ferme e non coerenti tra loro (in alcune è vestito, in altre no): per animazioni vere servono nuove immagini o brevi video dello stesso personaggio.
 - `src/components/Navigation.tsx` non è più usato (resta solo il tipo `NavTab`); `AmbientForestBackground.tsx` è vuoto.

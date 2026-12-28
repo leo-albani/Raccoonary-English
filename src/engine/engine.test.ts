@@ -163,3 +163,20 @@ test('exercises are well formed', () => {
   const verb = buildVocabExercise({ key: 'k', source: 'vocab', itemId: '8', kind: 'verb_form', verbForm: 'passato', attempt: 0, practice: false }, TANA[7], ctx);
   assert.equal(verb.answer, 'rose');
 });
+
+import { gradeSentence, normalizeSentence, sameSentence } from './gradeSentence';
+
+test('grammar answers: contractions count, endings matter', () => {
+  assert.equal(normalizeSentence("I don't know."), 'i do not know');
+  assert.equal(gradeSentence('do not', ["don't"]).verdict, 'correct');
+  assert.equal(gradeSentence("She's working", ['She is working']).verdict, 'correct');
+  assert.equal(gradeSentence('Have been', ['have been']).verdict, 'correct');
+  assert.equal(gradeSentence('watches', ['watched']).verdict, 'wrong', 'a wrong ending is the mistake being tested');
+  assert.equal(gradeSentence('go', ['goes']).verdict, 'wrong');
+  assert.equal(gradeSentence('recieved', ['received']).verdict, 'almost');
+  assert.equal(gradeSentence('writen', ['written']).verdict, 'almost');
+  assert.equal(gradeSentence('has went', ['has gone', 'had gone']).verdict, 'wrong');
+  assert.equal(gradeSentence('had gone', ['has gone', 'had gone']).verdict, 'correct');
+  assert.ok(sameSentence('I went to the cinema yesterday', 'I went to the cinema yesterday.'));
+  assert.ok(!sameSentence('Yesterday I went to the cinema', 'I went to the cinema yesterday.'));
+});
