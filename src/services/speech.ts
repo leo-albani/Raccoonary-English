@@ -70,6 +70,21 @@ export function bestVoice(lang: string): SpeechSynthesisVoice | null {
   return best;
 }
 
+/**
+ * A voice for each character of a dialogue: different device voices when there are several good ones,
+ * otherwise the same voice at a different pitch.
+ */
+function voiceForPart(lang: string, part: number): { voice: SpeechSynthesisVoice | null; pitch: number } {
+  const ranked = loadVoices()
+    .map((voice) => ({ voice, rank: voiceRank(voice, lang) }))
+    .filter((v) => v.rank > 0)
+    .sort((a, b) => b.rank - a.rank);
+  if (!ranked.length) return { voice: null, pitch: [1, 0.8, 1.25][part % 3] };
+  const good = ranked.filter((v) => v.rank >= ranked[0].rank - 20);
+  if (good.length > 1) return { voice: good[part % good.length].voice, pitch: part < good.length ? 1 : 0.85 };
+  return { voice: ranked[0].voice, pitch: [1, 0.8, 1.25][part % 3] };
+}
+
 export function canSpeak(): boolean {
   return Boolean(synth());
 }
@@ -78,6 +93,8 @@ export interface SpeakOptions {
   /** 1 is natural speed; 0.6 is the slow speed used to hear each sound. */
   rate?: number;
   onEnd?: () => void;
+  /** Which character is speaking (0 for the first), so that each one sounds different. */
+  part?: number;
 }
 
 export function speak(text: string, lang: string, options: SpeakOptions = {}): void {
@@ -89,8 +106,10 @@ export function speak(text: string, lang: string, options: SpeakOptions = {}): v
   try {
     s.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    const voice = bestVoice(lang);
+    const cast = options.part === undefined ? null : voiceForPart(lang, options.part);
+    const voice = cast ? cast.voice : bestVoice(lang);
     if (voice) utterance.voice = voice;
+    if (cast) utterance.pitch = cast.pitch;
     utterance.lang = voice?.lang || localeFor(lang);
     utterance.rate = options.rate ?? 0.95;
     utterance.onend = () => options.onEnd?.();

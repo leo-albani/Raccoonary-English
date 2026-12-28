@@ -26,7 +26,8 @@ export interface WordView {
 
 export function viewOf(item: VocabItem, nativeLang = 'it'): WordView {
   // Words saved from an Italian search have the Italian on the `term` side.
-  const flipped = item.sourceLang === nativeLang && item.targetLang !== nativeLang;
+  // (Scenario words were once saved with the two languages swapped but the foreign word on `term`.)
+  const flipped = item.sourceLang === nativeLang && item.targetLang !== nativeLang && item.origin !== 'context_practice';
   return {
     id: item.id,
     foreign: flipped ? item.translation : item.term,

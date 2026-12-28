@@ -1,37 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Check,
-  CheckCircle2,
-  Sparkles,
+  Briefcase,
+  ChevronRight,
+  Coffee,
+  Ear,
+  Home as HomeIcon,
+  MessageCircle,
+  Pause,
+  Play,
+  Plane,
+  Send,
+  ShoppingCart,
+  Siren,
   Star,
+  Stethoscope,
+  Turtle,
+  Utensils,
   Volume2,
-  RotateCcw,
-  ArrowRight,
-  BookOpen,
-  MessageSquare,
-  HelpCircle,
-  Trophy,
-  Loader2,
-  Lightbulb,
-  Share2,
-  Compass,
+  X,
 } from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
-import {
-  CEFRLevel,
-  Exercise,
-  ScenarioContent,
-  ScenarioRecord,
-  ScenarioVocabItem,
-  UserProfile,
-  VocabItem,
-} from '../types';
+import { CEFRLevel, Exercise, ScenarioContent, ScenarioRecord, UserProfile, VocabItem } from '../types';
 import { PREDEFINED_SCENARIOS, SEED_SCENARIOS } from '../data/scenarioSeeds';
-import { generateScenarioContent, getWordDeepDive } from '../services/gemini';
+import { generateScenarioContent } from '../services/gemini';
 import { fetchScenarios, saveScenarioRecord } from '../services/firebase';
+import { fetchConfusables } from '../services/reviewApi';
 import { TARGET_LANGUAGES, NATIVE_LANGUAGES } from '../data/languages';
-import { VerbFormsTable } from '../components/VerbFormsTable';
+import { playSound } from '../services/sound';
+import { haptic } from '../services/haptics';
+import { canSpeak, speak, stopSpeaking } from '../services/speech';
+import { normalizeLoose, shuffle } from '../engine/text';
+import { viewOf } from '../engine/distractors';
+import { buildVocabExercise, Card, ExerciseKind, findCloze } from '../engine/session';
+import { ExercisePlayer, fromLegacyExercise, fromReviewExercise, PlayExercise, PlayOutcome } from '../ui/ExercisePlayer';
+import { TailProgress } from '../ui/TailRings';
+import { TapText, useWordLookup } from '../ui/WordLookup';
+import { Confetti, CountUp } from '../ui/Confetti';
+
+/**
+ * A real-life situation in four moves: the words you will need, exercises on those words,
+ * a dialogue to listen to and read, and a few questions about it.
+ */
 
 interface ScenariosProps {
   userProfile?: UserProfile;
@@ -41,1043 +51,715 @@ interface ScenariosProps {
   t?: (key: string, params?: Record<string, string | number>) => string;
 }
 
-type Stage = 'select' | 'vocab' | 'exercises' | 'situation' | 'summary';
+type Stage = 'select' | 'loading' | 'words' | 'practice' | 'dialogue' | 'questions' | 'result';
 
-export const Scenarios: React.FC<ScenariosProps> = ({
-  userProfile,
-  vocabItems,
-  onSaveVocabItem,
-  onBackToHome,
-}) => {
+const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  travel: Plane,
+  work: Briefcase,
+  restaurant: Utensils,
+  shopping: ShoppingCart,
+  doctor: Stethoscope,
+  daily_life: HomeIcon,
+  socializing: Coffee,
+  emergencies: Siren,
+};
+
+interface Line {
+  speaker: string;
+  text: string;
+  /** Position of the speaker among the characters, in order of appearance. */
+  part: number;
+}
+
+/** "Waiter: "Good evening!"" on each line becomes who says what. */
+function parseDialogue(text: string): Line[] {
+  const order: string[] = [];
+  return text
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((raw) => {
+      const m = raw.match(/^\**([^:*]{1,28}?)\**\s*:\s*(.+)$/);
+      if (!m) return { speaker: '', text: raw, part: 0 };
+      const speaker = m[1].trim();
+      if (!order.includes(speaker)) order.push(speaker);
+      return { speaker, text: m[2].trim().replace(/^["“«]\s*|\s*["”»]$/g, ''), part: order.indexOf(speaker) };
+    });
+}
+
+/** Whole sentences are built by tapping words, never typed: fair to grade and quick on a phone. */
+function scenarioPlay(ex: Exercise, index: number): PlayExercise | null {
+  const type = ex.tipo || ex.type;
+  const answer = (ex.rispostaCorretta || ex.correctAnswer || '').trim();
+  const words = answer.split(/\s+/).filter(Boolean).length;
+  if ((type === 'translation' || type === 'sentence_transformation') && words >= 3 && words <= 12) {
+    return fromLegacyExercise({ ...ex, tipo: 'sentence_reorder', type: 'sentence_reorder', correctSentence: answer, scrambledWords: undefined } as Exercise, index);
+  }
+  const play = fromLegacyExercise(ex, index);
+  if (play.kind === 'write' && words > 2) return null;
+  return play;
+}
+
+export const Scenarios: React.FC<ScenariosProps> = ({ userProfile, vocabItems, onSaveVocabItem, onBackToHome }) => {
   const userId = userProfile?.id || 'local_user';
   const profileId = userProfile?.activeProfileId || 'en';
   const activeLevel = (userProfile?.livelloStudioAttivo || userProfile?.currentLevel || 'A2') as CEFRLevel;
-
   const targetLang = userProfile?.activeProfileId || 'en';
   const nativeLang = userProfile?.nativeLanguage || 'it';
   const targetName = TARGET_LANGUAGES.find((l) => l.code === targetLang)?.name || 'Inglese';
   const nativeName = NATIVE_LANGUAGES.find((l) => l.code === nativeLang)?.name || 'Italiano';
+  const speechOk = useMemo(() => canSpeak(), []);
 
-  // Persistence state
-  const [scenarioRecords, setScenarioRecords] = useState<Record<string, ScenarioRecord>>({});
-  const [customInput, setCustomInput] = useState('');
-
-  // Active scenario flow
-  const [currentStage, setCurrentStage] = useState<Stage>('select');
-  const [selectedScenarioId, setSelectedScenarioId] = useState<string>('travel');
-  const [selectedContextName, setSelectedContextName] = useState<string>('Viaggio e vacanze');
-  const [scenarioData, setScenarioData] = useState<ScenarioContent | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  // Stage 1 Vocab saved tracking
+  const [records, setRecords] = useState<Record<string, ScenarioRecord>>({});
+  const [custom, setCustom] = useState('');
+  const [stage, setStage] = useState<Stage>('select');
+  const [scenarioId, setScenarioId] = useState('travel');
+  const [contextName, setContextName] = useState('');
+  const [data, setData] = useState<ScenarioContent | null>(null);
+  const [failed, setFailed] = useState(false);
   const [savedTerms, setSavedTerms] = useState<Set<string>>(new Set());
 
-  // Stage 2 Exercises state
-  const [currentExIndex, setCurrentExIndex] = useState<number>(0);
-  const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
-  const [showFeedback, setShowFeedback] = useState<Record<number, boolean>>({});
-  const [correctAnswersCount, setCorrectAnswersCount] = useState<number>(0);
+  const [plays, setPlays] = useState<PlayExercise[]>([]);
+  const [index, setIndex] = useState(0);
+  const [outcomes, setOutcomes] = useState<Record<string, PlayOutcome>>({});
 
-  // Stage 3 Dialogue state
-  const [dialogueAnswers, setDialogueAnswers] = useState<Record<string, string>>({});
-  const [dialogueChecked, setDialogueChecked] = useState<Record<string, boolean>>({});
+  const [playing, setPlaying] = useState<number | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [listenOnly, setListenOnly] = useState(false);
+  const [revealed, setRevealed] = useState<Set<number>>(new Set());
+  const [peek, setPeek] = useState(false);
+  const runRef = useRef(0);
+  const lineRefs = useRef<Array<HTMLLIElement | null>>([]);
+  const trapsRef = useRef<Record<string, Array<{ term: string; translation: string }>>>({});
 
-  // Deep dive modal state
-  const [activeDeepDiveWord, setActiveDeepDiveWord] = useState<string | null>(null);
-  const [deepDiveData, setDeepDiveData] = useState<any | null>(null);
-  const [isDeepDiveLoading, setIsDeepDiveLoading] = useState(false);
-
-  // Load scenarios from Firestore on mount
   useEffect(() => {
-    let isMounted = true;
-    fetchScenarios(userId, profileId).then((records) => {
-      if (isMounted && records) {
-        setScenarioRecords(records);
-      }
-    });
+    let alive = true;
+    fetchScenarios(userId, profileId).then((r) => alive && r && setRecords(r));
     return () => {
-      isMounted = false;
+      alive = false;
     };
   }, [userId, profileId]);
 
-  // Audio helper
-  const handleSpeak = (text: string, lang = targetLang) => {
-    if (!('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = lang === 'en' ? 'en-US' : lang;
-      utterance.rate = 0.9;
-      window.speechSynthesis.speak(utterance);
-    } catch (e) {
-      console.warn('TTS error:', e);
-    }
+  useEffect(() => () => stopSpeaking(), []);
+
+  const title = data?.scenarioTitle || contextName;
+  const lines = useMemo(() => parseDialogue(data?.dialogue?.text || ''), [data]);
+  const questions: PlayExercise[] = useMemo(
+    () =>
+      (data?.dialogue?.questions || []).map((q, i) =>
+        fromLegacyExercise(
+          { id: q.id || `dq_${i}`, tipo: 'multiple_choice', domanda: q.domanda, opzioni: q.opzioni, rispostaCorretta: q.rispostaCorretta, spiegazione: q.spiegazione || '' } as Exercise,
+          i
+        )
+      ),
+    [data]
+  );
+
+  const lookup = useWordLookup({
+    targetLang,
+    nativeLang,
+    targetName,
+    nativeName,
+    known: (data?.vocabulary || []).map((v) => ({ word: v.termine, translation: v.traduzione, example: v.esempio })),
+    origin: 'context_practice',
+    originDetail: title,
+    onSaveVocabItem,
+  });
+
+  /** The scenario's words as tana entries, so the review engine can build questions on them. */
+  const scenarioWords: VocabItem[] = useMemo(
+    () =>
+      (data?.vocabulary || [])
+        .filter((v) => v.termine && v.traduzione)
+        .map((v, i) => ({
+          id: `scen_${i}`,
+          term: v.termine.trim(),
+          translation: v.traduzione.trim(),
+          sourceLang: targetLang as 'it' | 'en',
+          targetLang: nativeLang as 'it' | 'en',
+          synonyms: [],
+          exampleSource: v.esempio || '',
+          exampleTranslation: '',
+          origin: 'context_practice' as const,
+          originDetail: title,
+          createdAt: Date.now(),
+          lastReviewedAt: null,
+          box: 1,
+          nextReviewAt: Date.now(),
+          correctStreak: 0,
+          wrongCount: 0,
+        })),
+    [data] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const inTana = (term: string) => {
+    const key = normalizeLoose(term);
+    return savedTerms.has(key) || vocabItems.some((v) => normalizeLoose(viewOf(v, nativeLang).foreign) === key);
   };
 
-  // Check if a word is already in burrow
-  const isWordInBurrow = (term: string) => {
-    const clean = term.trim().toLowerCase();
-    return savedTerms.has(clean) || vocabItems.some((v) => v.term.trim().toLowerCase() === clean);
+  const saveWord = (word: VocabItem) => {
+    onSaveVocabItem({ ...word, id: `vocab_scen_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`, usageNote: `Scenario: ${title}`, createdAt: Date.now(), nextReviewAt: Date.now() });
+    playSound('acorn');
+    setSavedTerms((prev) => new Set(prev).add(normalizeLoose(word.term)));
   };
 
-  // Save word to burrow
-  const handleSaveWord = (
-    term: string,
-    translation: string,
-    example = '',
-    contextTitle?: string,
-    formeVerbali?: any
-  ) => {
-    const title = contextTitle || scenarioData?.scenarioTitle || selectedContextName;
-    const cleanTerm = term.trim();
-    if (!cleanTerm) return;
-
-    const newVocab: VocabItem = {
-      id: `vocab_scen_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      term: cleanTerm,
-      translation: translation || cleanTerm,
-      sourceLang: nativeLang as 'it' | 'en',
-      targetLang: targetLang as 'it' | 'en',
-      synonyms: [],
-      exampleSource: example || '',
-      exampleTranslation: '',
-      usageNote: `Scenario: ${title}`,
-      formeVerbali: formeVerbali || null,
-      origin: 'context_practice',
-      originDetail: title,
-      createdAt: Date.now(),
-      lastReviewedAt: null,
-      box: 1,
-      nextReviewAt: Date.now(),
-      correctStreak: 0,
-      wrongCount: 0,
-    };
-
-    onSaveVocabItem(newVocab);
-    setSavedTerms((prev) => new Set([...prev, cleanTerm.toLowerCase()]));
-  };
-
-  // Open deep dive
-  const handleOpenDeepDive = async (word: string, contextSentence = '') => {
-    setActiveDeepDiveWord(word);
-    setIsDeepDiveLoading(true);
-    setDeepDiveData(null);
-    try {
-      const data = await getWordDeepDive(word, contextSentence);
-      setDeepDiveData(data);
-    } catch (e) {
-      console.warn('Deep dive load failed:', e);
-    } finally {
-      setIsDeepDiveLoading(false);
-    }
-  };
-
-  // Start a scenario
-  const handleStartScenario = async (scenId: string, contextName: string) => {
-    setIsLoading(true);
-    setErrorMessage(null);
-    setSelectedScenarioId(scenId);
-    setSelectedContextName(contextName);
-    setCurrentExIndex(0);
-    setUserAnswers({});
-    setShowFeedback({});
-    setCorrectAnswersCount(0);
-    setDialogueAnswers({});
-    setDialogueChecked({});
+  const start = async (id: string, name: string) => {
+    setStage('loading');
+    setFailed(false);
+    setScenarioId(id);
+    setContextName(name);
+    setIndex(0);
+    setOutcomes({});
     setSavedTerms(new Set());
+    setRevealed(new Set());
+    setListenOnly(false);
+    trapsRef.current = {};
+    saveScenarioRecord(userId, id, { nome: name, status: 'in_corso', ultimaPraticaIl: Date.now() }, profileId).then(setRecords);
 
-    // Mark as in_corso in DB
-    saveScenarioRecord(userId, scenId, {
-      nome: contextName,
-      status: 'in_corso',
-      ultimaPraticaIl: Date.now(),
-    }, profileId).then((updated) => setScenarioRecords(updated));
-
+    let content: ScenarioContent | null = null;
     try {
-      const content = await generateScenarioContent(
-        contextName,
-        scenId,
-        activeLevel,
-        nativeLang,
-        targetLang,
-        nativeName,
-        targetName
-      );
-      setScenarioData(content);
-      setCurrentStage('vocab');
-    } catch (e: any) {
-      console.error('Error generating scenario:', e);
-      if (SEED_SCENARIOS[scenId]) {
-        setScenarioData(SEED_SCENARIOS[scenId]);
-        setCurrentStage('vocab');
-      } else {
-        setErrorMessage(e.message || 'Impossibile caricare lo scenario. Riprova tra poco.');
-      }
-    } finally {
-      setIsLoading(false);
+      content = await generateScenarioContent(name, id, activeLevel, nativeLang, targetLang, nativeName, targetName);
+    } catch {
+      content = SEED_SCENARIOS[id] || null;
     }
+    if (!content || !content.vocabulary?.length) {
+      setFailed(true);
+      setStage('select');
+      return;
+    }
+    setData(content);
+    setStage('words');
+    window.scrollTo(0, 0);
+    // Tailor-made wrong answers, fetched while the learner reads the word list.
+    fetchConfusables(
+      content.vocabulary.filter((v) => v.termine && v.traduzione).map((v, i) => ({ id: `scen_${i}`, term: v.termine, translation: v.traduzione })),
+      targetName.toLowerCase(),
+      nativeName.toLowerCase()
+    )
+      .then((result) => {
+        trapsRef.current = result;
+      })
+      .catch(() => {});
   };
 
-  // Finish and save completion
-  const handleFinishScenario = async () => {
-    if (scenarioData) {
-      const updated = await saveScenarioRecord(
-        userId,
-        selectedScenarioId,
-        {
-          nome: scenarioData.scenarioTitle || selectedContextName,
-          status: 'completato',
-          ultimaPraticaIl: Date.now(),
-        },
-        profileId
-      );
-      setScenarioRecords(updated);
-    }
-    setCurrentStage('summary');
+  const beginPractice = () => {
+    stopSpeaking();
+    // Wrong answers come from the same situation ("conto" next to "mancia"), which is where the doubt is.
+    const pool = (scenarioWords.length >= 4 ? scenarioWords : [...scenarioWords, ...vocabItems]).map((v) => viewOf(v, nativeLang));
+    const ctx = {
+      nativeLang,
+      tana: pool,
+      rng: Math.random,
+      usedCounts: new Map<string, number>(),
+      canSpeak: false,
+      useBank: false,
+      nativeName: nativeName.toLowerCase(),
+      foreignName: targetName.toLowerCase(),
+    };
+    const ask = (word: VocabItem, kind: ExerciseKind): PlayExercise | null => {
+      const traps = trapsRef.current[word.id];
+      const item = traps?.length ? { ...word, confusables: traps } : word;
+      const card: Card = { key: `${word.id}_${kind}`, source: 'vocab', itemId: word.id, kind, attempt: 0, practice: true };
+      return fromReviewExercise(buildVocabExercise(card, item, ctx), card.key, `${word.term} = ${word.translation}`);
+    };
+    // Warm up on the words themselves, then use them in sentences.
+    const picked = shuffle(scenarioWords).slice(0, 4);
+    const warmUp = picked.map((w, i) => {
+      if (i < 2) return ask(w, 'choose_meaning');
+      const cloze = findCloze(w.term, w.exampleSource);
+      return ask(w, cloze && normalizeLoose(cloze.gap) === normalizeLoose(w.term) ? 'cloze_choice' : 'choose_word');
+    });
+    const inContext = (data?.exercises || []).map(scenarioPlay);
+    const all = [...warmUp, ...inContext].filter(Boolean) as PlayExercise[];
+    setPlays(all);
+    setIndex(0);
+    if (all.length) setStage('practice');
+    else openDialogue();
+    window.scrollTo(0, 0);
   };
 
-  // Helper to get status badge for selection screen
-  const getScenarioStatus = (scenId: string) => {
-    const rec = scenarioRecords[scenId];
-    if (!rec) return { status: 'mai_provato', label: 'Mai provato', count: 0 };
-    if (rec.status === 'completato') {
-      return { status: 'completato', label: 'Completato', count: rec.volteCompletato || 1 };
-    }
-    return { status: 'in_corso', label: 'In corso', count: 0 };
+  const openDialogue = () => {
+    setIndex(0);
+    if (lines.length) setStage('dialogue');
+    else finish();
   };
 
-  return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6 pb-28">
-      {/* -------------------- TOP BAR -------------------- */}
-      <div className="flex items-center justify-between gap-4">
-        <button
-          onClick={() => {
-            if (currentStage === 'select') {
-              onBackToHome();
-            } else {
-              setCurrentStage('select');
-            }
-          }}
-          className="btn-secondary !py-2 !px-3.5 flex items-center gap-2 text-xs font-bold text-ink hover:text-ink"
-        >
-          <ArrowLeft className="w-4 h-4 text-primary" />
-          <span>{currentStage === 'select' ? 'Torna alla Home' : 'Cambia scenario'}</span>
-        </button>
+  const finish = async () => {
+    stopSpeaking();
+    playSound('sessionComplete');
+    haptic.win();
+    setStage('result');
+    window.scrollTo(0, 0);
+    setRecords(await saveScenarioRecord(userId, scenarioId, { nome: title, status: 'completato', ultimaPraticaIl: Date.now() }, profileId));
+  };
 
-        <div className="flex items-center gap-2">
-          <span className="px-3 py-1 rounded-full text-xs font-bold bg-surface text-ink border border-edge">
-            🎭 <span className="text-primary font-black">{activeLevel}</span>
-          </span>
-        </div>
+  const leave = () => {
+    runRef.current++;
+    stopSpeaking();
+    setPlaying(null);
+    setPeek(false);
+    lookup.close();
+    setStage('select');
+  };
+
+  // ---- Dialogue read aloud, one line after the other, each character with a voice of its own.
+  const stopAudio = () => {
+    runRef.current++;
+    setPlaying(null);
+    stopSpeaking();
+  };
+  const playFrom = (i: number, rate: number, only = false, run = ++runRef.current) => {
+    if (run !== runRef.current) return;
+    if (i >= lines.length) {
+      stopAudio();
+      return;
+    }
+    setPlaying(i);
+    lineRefs.current[i]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    speak(lines[i].text, targetLang, {
+      rate,
+      part: lines[i].part,
+      onEnd: () => {
+        if (run !== runRef.current) return;
+        if (only) stopAudio();
+        else playFrom(i + 1, rate, false, run);
+      },
+    });
+  };
+  const rate = slow ? 0.65 : 0.95;
+
+  const closeButton = (
+    <button type="button" onClick={leave} className="shrink-0 w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted hover:text-ink cursor-pointer" aria-label="Esci dallo scenario">
+      <X className="w-6 h-6" />
+    </button>
+  );
+  const shell = (children: React.ReactNode) => (
+    <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
+      <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">{children}</div>
+    </div>
+  );
+  const bottomBar = (children: React.ReactNode) => (
+    <div className="fixed bottom-0 inset-x-0 z-[65] pointer-events-none">
+      <div className="max-w-xl mx-auto px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-8 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">{children}</div>
+    </div>
+  );
+
+  // ------------------------------------------------------------------ loading
+  if (stage === 'loading') {
+    return (
+      <div className="fixed inset-0 z-[60] bg-ground flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <Mascot pose="thinking" size={130} />
+        <p className="font-bold text-lg">Preparo la scena…</p>
+        <p className="text-muted">{contextName}</p>
       </div>
+    );
+  }
 
-      {/* -------------------- STEPPER (if in active scenario) -------------------- */}
-      {currentStage !== 'select' && scenarioData && (
-        <div className="bento-card !py-3 flex items-center justify-between overflow-x-auto gap-2 text-xs font-bold">
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'vocab' ? 'bg-primary text-on-primary' : 'text-muted'}`}>
-            <span>1. Vocabolario</span>
-          </div>
-          <span className="text-muted">→</span>
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'exercises' ? 'bg-primary text-on-primary' : 'text-muted'}`}>
-            <span>2. Esercizi ({currentExIndex + 1}/{scenarioData.exercises.length || 8})</span>
-          </div>
-          <span className="text-muted">→</span>
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'situation' ? 'bg-primary text-on-primary' : 'text-muted'}`}>
-            <span>3. Situazione</span>
-          </div>
-          <span className="text-muted">→</span>
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors ${currentStage === 'summary' ? 'bg-moss text-on-moss' : 'text-muted'}`}>
-            <span>4. Riepilogo</span>
-          </div>
+  // ------------------------------------------------------------------ the words
+  if (stage === 'words' && data) {
+    return shell(
+      <>
+        <div className="flex items-center gap-3 h-12">
+          {closeButton}
+          <p className="flex-1 text-sm font-bold text-muted truncate">Scenario, livello {activeLevel}</p>
         </div>
-      )}
-
-      {/* -------------------- LOADING SCREEN -------------------- */}
-      {isLoading && (
-        <div className="bento-card text-center py-16 space-y-6 animate-fade-in">
-          <Mascot pose="thinking" size={110} speechBubble={`Sto allestendo la palestra per "${selectedContextName}" con frasi ed esercizi realistici...`} />
-          <div className="flex items-center justify-center gap-3 text-primary font-bold text-sm">
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <span>Generazione scenario in corso...</span>
-          </div>
+        <div className="flex-1 pt-3 pb-32 animate-screen">
+          <h1 className="text-[1.75rem] leading-tight font-bold text-balance">{title}</h1>
+          <p className="text-muted mt-1">
+            {scenarioWords.length} parole che ti serviranno. Ascoltale, tieni quelle che vuoi, poi si comincia.
+          </p>
+          <ul className="mt-5 space-y-2.5">
+            {scenarioWords.map((w) => {
+              const kept = inTana(w.term);
+              return (
+                <li key={w.id} className="bg-surface rounded-[20px] border border-edge shadow-card p-4 flex items-start gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-word text-[1.35rem] font-semibold leading-tight" lang={targetLang}>
+                      {w.term}
+                    </p>
+                    <p className="font-bold mt-0.5">{w.translation}</p>
+                    {w.exampleSource && (
+                      <p className="font-word italic text-muted text-[0.95rem] leading-snug mt-1.5" lang={targetLang}>
+                        {w.exampleSource}
+                      </p>
+                    )}
+                  </div>
+                  <div className="shrink-0 flex flex-col gap-2">
+                    {speechOk && (
+                      <button
+                        type="button"
+                        onClick={() => speak(w.exampleSource ? `${w.term}. ${w.exampleSource}` : w.term, targetLang)}
+                        className="w-11 h-11 rounded-full bg-primary/10 text-primary flex items-center justify-center cursor-pointer"
+                        aria-label={`Ascolta ${w.term}`}
+                      >
+                        <Volume2 className="w-5 h-5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={kept}
+                      onClick={() => saveWord(w)}
+                      className={`w-11 h-11 rounded-full flex items-center justify-center cursor-pointer ${kept ? 'bg-reward text-on-reward' : 'bg-ink/6 text-ink'}`}
+                      aria-label={kept ? `${w.term} è nella tana` : `Salva ${w.term} nella tana`}
+                    >
+                      <Star className="w-5 h-5" fill={kept ? 'currentColor' : 'none'} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
-      )}
-
-      {/* -------------------- ERROR MESSAGE -------------------- */}
-      {errorMessage && !isLoading && (
-        <div className="p-4 rounded-2xl bg-bad-soft/50 border border-bad/80 text-bad-ink text-xs font-bold flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span>⚠️</span>
-            <span>{errorMessage}</span>
-          </div>
-          <button
-            onClick={() => handleStartScenario(selectedScenarioId, selectedContextName)}
-            className="btn-secondary !py-1 !px-3 text-xs"
-          >
-            Riprova
+        {bottomBar(
+          <button type="button" onClick={beginPractice} className="btn-zucca w-full text-base">
+            Inizia gli esercizi
           </button>
-        </div>
-      )}
+        )}
+      </>
+    );
+  }
 
-      {/* -------------------- 0. SELECTION SCREEN -------------------- */}
-      {currentStage === 'select' && !isLoading && (
-        <div className="space-y-6 animate-fade-in">
-          {/* Header Banner */}
-          <div className="bento-card flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
-            <Mascot
-              pose="reading"
-              size={96}
-              speechBubble="Scegli un contesto reale per allenarti! Vocaboli mirati, 8 esercizi pratici e una mini-situazione. Tutto ciò che impari va dritto nella tua tana!"
-            />
-            <div className="space-y-1.5">
-              <span className="badge-amber inline-flex items-center gap-1.5">
-                <Compass className="w-3.5 h-3.5" />
-                <span>Palestra Pratica a Scenari</span>
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-bold font-display text-ink">
-                In quale situazione vuoi allenarti?
-              </h1>
-              <p className="text-xs sm:text-sm text-muted font-medium leading-relaxed">
-                Nessun esame o punteggio rigido: esplora il linguaggio vivo di viaggi, lavoro, cene e imprevisti.
-              </p>
-            </div>
-          </div>
-
-          {/* Predefined Scenarios Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {PREDEFINED_SCENARIOS.map((scen) => {
-              const statusInfo = getScenarioStatus(scen.id);
-              const isCompleted = statusInfo.status === 'completato';
-              const isInProgress = statusInfo.status === 'in_corso';
-
-              return (
-                <button
-                  key={scen.id}
-                  onClick={() => handleStartScenario(scen.id, scen.name)}
-                  className="bento-card text-left p-5 flex flex-col justify-between hover:border-primary/70 transition-all group relative overflow-hidden active:scale-[0.99]"
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="text-3xl p-2.5 rounded-2xl bg-surface border border-edge inline-block group-hover:scale-110 transition-transform">
-                        {scen.icon}
-                      </span>
-                      {isCompleted ? (
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-moss/20 text-moss-ink border border-line/40 flex items-center gap-1">
-                          <Check className="w-3 h-3 text-moss-ink" />
-                          <span>Completato {statusInfo.count > 1 ? `(${statusInfo.count}x)` : ''}</span>
-                        </span>
-                      ) : isInProgress ? (
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-primary/20 text-primary border border-primary/40">
-                          In corso
-                        </span>
-                      ) : (
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-surface text-muted border border-edge">
-                          Mai provato
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <h3 className="text-base font-bold text-ink group-hover:text-primary transition-colors">
-                        {scen.name}
-                      </h3>
-                      <p className="text-xs text-muted line-clamp-2 mt-1">
-                        {scen.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-edge flex items-center justify-between text-xs font-bold text-primary">
-                    <span>Inizia allenamento</span>
-                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Custom Context Field */}
-          <div className="bento-card space-y-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-ink">
-              <Sparkles className="w-4 h-4 text-primary" />
-              <span>Hai in mente un contesto specifico?</span>
-            </div>
-            <p className="text-xs text-muted">
-              Scrivi qualsiasi situazione libera: Rocky creerà un mini-modulo personalizzato sul momento.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <input
-                type="text"
-                value={customInput}
-                onChange={(e) => setCustomInput(e.target.value)}
-                placeholder="Es. Noleggiare una canoa in Canada, Ordinare un cocktail in un rooftop bar..."
-                className="flex-1 bg-ground border border-edge rounded-2xl px-4 py-3 text-sm text-ink placeholder-muted focus:outline-none focus:border-primary"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && customInput.trim()) {
-                    handleStartScenario(`custom_${Date.now()}`, customInput.trim());
-                  }
-                }}
-              />
-              <button
-                disabled={!customInput.trim()}
-                onClick={() => handleStartScenario(`custom_${Date.now()}`, customInput.trim())}
-                className="btn-primary !py-3 !px-5 whitespace-nowrap text-xs font-bold disabled:opacity-50"
-              >
-                Avvia scenario personalizzato ✨
+  // ------------------------------------------------------------------ exercises and questions
+  if ((stage === 'practice' || stage === 'questions') && data) {
+    const list = stage === 'practice' ? plays : questions;
+    const current = list[index];
+    const key = `${stage}_${index}`;
+    const last = index + 1 >= list.length;
+    if (current) {
+      return shell(
+        <>
+          <div className="flex items-center gap-3 h-12">
+            {closeButton}
+            <TailProgress value={index / list.length} className="flex-1" label="Avanzamento" />
+            {stage === 'questions' && (
+              <button type="button" onClick={() => setPeek(true)} className="shrink-0 h-9 px-3 rounded-full border border-edge bg-surface flex items-center gap-1.5 text-sm font-bold cursor-pointer">
+                <MessageCircle className="w-4 h-4" />
+                Dialogo
               </button>
-            </div>
+            )}
           </div>
-        </div>
-      )}
-
-      {/* -------------------- 1. TAPPA 1: VOCABOLARIO CHIAVE -------------------- */}
-      {currentStage === 'vocab' && scenarioData && (
-        <div className="space-y-6 animate-fade-in">
-          <div className="bento-card flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
-            <Mascot
-              pose="encouraging"
-              size={90}
-              speechBubble={`Ecco le parole ed espressioni fondamentali per "${scenarioData.scenarioTitle}". Tocca l'audio per ascoltarle o la stella per salvarle nella tana!`}
-            />
-            <div className="space-y-1">
-              <span className="badge-amber">Tappa 1 / 4 • Vocabolario chiave</span>
-              <h2 className="text-2xl font-bold font-display text-ink">
-                {scenarioData.scenarioTitle}
-              </h2>
-              <p className="text-xs text-muted">
-                {scenarioData.vocabulary.length} termini selezionati per il livello {activeLevel}.
-              </p>
-            </div>
-          </div>
-
-          {/* Vocab Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {scenarioData.vocabulary.map((item, idx) => {
-              const inBurrow = isWordInBurrow(item.termine);
-              return (
-                <div
-                  key={idx}
-                  className="bento-card !p-4 flex flex-col justify-between space-y-3 hover:border-primary/60 transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-base font-bold text-ink">
-                          {item.termine}
-                        </span>
-                        <button
-                          onClick={() => handleSpeak(item.termine)}
-                          className="p-1 rounded-lg bg-surface text-primary hover:bg-primary hover:text-on-primary transition-colors"
-                          title="Ascolta pronuncia"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <p className="text-xs font-semibold text-moss-ink">
-                        {item.traduzione}
+          <ExercisePlayer
+            key={`${key}_${current.id}`}
+            exercise={current}
+            lang={stage === 'practice' ? targetLang : nativeLang}
+            onResult={(outcome) => {
+              setOutcomes((prev) => ({ ...prev, [key]: outcome }));
+              playSound(outcome === 'wrong' ? 'review' : 'correct');
+            }}
+            onOverride={() => setOutcomes((prev) => ({ ...prev, [key]: 'right' }))}
+            onNext={() => {
+              if (!last) setIndex(index + 1);
+              else if (stage === 'practice') openDialogue();
+              else finish();
+            }}
+            nextLabel={!last ? 'Continua' : stage === 'practice' && lines.length ? 'Vai al dialogo' : 'Vedi il risultato'}
+          />
+          {peek && (
+            <div className="fixed inset-0 z-[70] bg-black/50 flex items-end" onClick={() => setPeek(false)}>
+              <div className="w-full max-h-[82dvh] overflow-y-auto bg-surface rounded-t-[24px] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1.25rem)] animate-rise" onClick={(e) => e.stopPropagation()}>
+                <div className="max-w-xl mx-auto">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <h2 className="text-xl font-bold">{data.dialogue.title}</h2>
+                    <button type="button" onClick={() => setPeek(false)} className="shrink-0 w-10 h-10 rounded-full bg-ink/6 flex items-center justify-center cursor-pointer" aria-label="Chiudi il dialogo">
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <div className="space-y-3">
+                    {lines.map((l, i) => (
+                      <p key={i} className="font-word text-[1.1rem] leading-snug" lang={targetLang}>
+                        {l.speaker && <span className="font-sans text-sm font-bold text-muted">{l.speaker} </span>}
+                        {l.text}
                       </p>
-                    </div>
-
-                    <button
-                      onClick={() => handleSaveWord(item.termine, item.traduzione, item.esempio)}
-                      className={`p-2 rounded-xl transition-all ${
-                        inBurrow
-                          ? 'bg-primary/20 text-primary border border-primary/40'
-                          : 'bg-surface text-muted hover:text-primary border border-edge'
-                      }`}
-                      title={inBurrow ? 'Salvata in tana' : 'Salva in tana'}
-                    >
-                      <Star className={`w-4 h-4 ${inBurrow ? 'fill-primary' : ''}`} />
-                    </button>
-                  </div>
-
-                  {item.esempio && (
-                    <div className="p-2.5 rounded-xl bg-ground border border-edge text-xs text-ink/90 space-y-1">
-                      <p className="italic">"{item.esempio}"</p>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between text-[11px] pt-1">
-                    <button
-                      onClick={() => handleOpenDeepDive(item.termine, item.esempio)}
-                      className="text-muted hover:text-ink underline decoration-dotted"
-                    >
-                      Approfondimento
-                    </button>
-                    {inBurrow && (
-                      <span className="text-moss-ink font-bold flex items-center gap-1">
-                        <Check className="w-3 h-3" /> In Tana
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Action button to proceed */}
-          <div className="flex justify-end pt-2">
-            <button
-              onClick={() => {
-                setCurrentStage('exercises');
-                setCurrentExIndex(0);
-              }}
-              className="btn-primary flex items-center gap-2 text-sm font-bold !py-3.5 !px-6"
-            >
-              <span>Continua agli esercizi (8)</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* -------------------- 2. TAPPA 2: ESERCIZI PRATICI -------------------- */}
-      {currentStage === 'exercises' && scenarioData && (
-        <div className="space-y-6 animate-fade-in">
-          {(() => {
-            const exercises = scenarioData.exercises || [];
-            const currentEx = exercises[currentExIndex];
-            const isAnswered = showFeedback[currentExIndex];
-            const currentInput = userAnswers[currentExIndex] || '';
-
-            if (!currentEx) {
-              return (
-                <div className="bento-card text-center py-10">
-                  <p className="text-sm text-muted">Nessun esercizio disponibile.</p>
-                  <button onClick={() => setCurrentStage('situation')} className="btn-primary mt-4">
-                    Vai alla situazione →
-                  </button>
-                </div>
-              );
-            }
-
-            const cleanAns = (currentEx.rispostaCorretta || '').trim().toLowerCase();
-            const cleanUser = currentInput.trim().toLowerCase();
-            const isCorrect = cleanUser === cleanAns || (currentEx.tipo === 'translation' && cleanUser.length > 3);
-
-            const handleCheckAnswer = () => {
-              if (!currentInput.trim()) return;
-              setShowFeedback((prev) => ({ ...prev, [currentExIndex]: true }));
-              if (isCorrect) {
-                setCorrectAnswersCount((prev) => prev + 1);
-              }
-            };
-
-            const handleNextExercise = () => {
-              if (currentExIndex < exercises.length - 1) {
-                setCurrentExIndex((prev) => prev + 1);
-              } else {
-                setCurrentStage('situation');
-              }
-            };
-
-            return (
-              <div className="space-y-5">
-                {/* Exercise Header Card */}
-                <div className="bento-card flex items-center justify-between !py-3.5">
-                  <div className="flex items-center gap-2 text-xs font-bold text-muted">
-                    <BookOpen className="w-4 h-4 text-primary" />
-                    <span>Esercizio {currentExIndex + 1} di {exercises.length}</span>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-surface text-primary">
-                    {currentEx.tipo.replace('_', ' ').toUpperCase()}
-                  </span>
-                </div>
-
-                {/* Question Box */}
-                <div className="bento-card space-y-6">
-                  <div className="space-y-2">
-                    <span className="text-xs font-bold text-primary uppercase tracking-wider">
-                      Istruzioni
-                    </span>
-                    <h3 className="text-lg sm:text-xl font-bold text-ink">
-                      {currentEx.domanda}
-                    </h3>
-                  </div>
-
-                  {/* Multiple Choice Options */}
-                  {currentEx.tipo === 'multiple_choice' && currentEx.opzioni && currentEx.opzioni.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {currentEx.opzioni.map((opt, oIdx) => {
-                        const isSelected = currentInput === opt;
-                        const isThisCorrect = opt.trim().toLowerCase() === cleanAns;
-
-                        let style = 'bg-ground border-edge text-ink hover:border-primary';
-                        if (isAnswered) {
-                          if (isThisCorrect) {
-                            style = 'bg-moss/30 border-line text-ink';
-                          } else if (isSelected) {
-                            style = 'bg-bad-soft/40 border-bad text-bad-ink';
-                          }
-                        } else if (isSelected) {
-                          style = 'bg-surface border-primary text-ink';
-                        }
-
-                        return (
-                          <button
-                            key={oIdx}
-                            disabled={isAnswered}
-                            onClick={() => {
-                              setUserAnswers((prev) => ({ ...prev, [currentExIndex]: opt }));
-                            }}
-                            className={`p-4 rounded-2xl border text-left text-sm font-semibold transition-all flex items-center justify-between ${style}`}
-                          >
-                            <span>{opt}</span>
-                            {isAnswered && isThisCorrect && <Check className="w-4 h-4 text-moss-ink" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Text Input for Fill in Blank / Translation / Sentence transformation */}
-                  {currentEx.tipo !== 'multiple_choice' && (
-                    <div className="space-y-3">
-                      <input
-                        type="text"
-                        disabled={isAnswered}
-                        value={currentInput}
-                        onChange={(e) => setUserAnswers((prev) => ({ ...prev, [currentExIndex]: e.target.value }))}
-                        placeholder="Scrivi qui la tua risposta..."
-                        className="w-full bg-ground border border-edge rounded-2xl px-4 py-3 text-sm text-ink placeholder-muted focus:outline-none focus:border-primary"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !isAnswered && currentInput.trim()) {
-                            handleCheckAnswer();
-                          }
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {/* Feedback Card */}
-                  {isAnswered && (
-                    <div className={`p-4 rounded-2xl border space-y-2 animate-fade-in ${
-                      isCorrect ? 'bg-moss/15 border-line/50 text-ink' : 'bg-bad-soft/30 border-bad/60 text-bad-ink'
-                    }`}>
-                      <div className="flex items-center gap-2 font-bold text-sm">
-                        {isCorrect ? (
-                          <>
-                            <CheckCircle2 className="w-4 h-4 text-moss-ink" />
-                            <span className="text-moss-ink">Ottimo! Risposta corretta!</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>❌</span>
-                            <span>Risposta corretta: <strong className="text-ink">{currentEx.rispostaCorretta}</strong></span>
-                          </>
-                        )}
-                      </div>
-                      {currentEx.spiegazione && (
-                        <p className="text-xs text-muted">
-                          {currentEx.spiegazione}
-                        </p>
-                      )}
-
-                      {/* Save Word if needed */}
-                      {!isWordInBurrow(currentEx.rispostaCorretta) && (
-                        <button
-                          onClick={() => handleSaveWord(currentEx.rispostaCorretta, currentEx.rispostaCorretta, currentEx.domanda)}
-                          className="mt-2 text-xs font-bold text-primary hover:underline flex items-center gap-1.5"
-                        >
-                          <Star className="w-3.5 h-3.5" />
-                          <span>Salva questa parola in Tana</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Actions */}
-                  <div className="flex items-center justify-between pt-2">
-                    <span className="text-xs text-muted">
-                      {correctAnswersCount} corrette su {currentExIndex + (isAnswered ? 1 : 0)}
-                    </span>
-
-                    {!isAnswered ? (
-                      <button
-                        disabled={!currentInput.trim()}
-                        onClick={handleCheckAnswer}
-                        className="btn-primary !py-3 !px-6 text-xs font-bold disabled:opacity-50"
-                      >
-                        Verifica risposta
-                      </button>
-                    ) : (
-                      <button
-                        onClick={handleNextExercise}
-                        className="btn-primary flex items-center gap-2 !py-3 !px-6 text-xs font-bold"
-                      >
-                        <span>{currentExIndex < exercises.length - 1 ? 'Prossimo esercizio' : 'Vai alla situazione'}</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    )}
+                    ))}
                   </div>
                 </div>
               </div>
-            );
-          })()}
-        </div>
-      )}
-
-      {/* -------------------- 3. TAPPA 3: MINI-SITUAZIONE -------------------- */}
-      {currentStage === 'situation' && scenarioData && (
-        <div className="space-y-6 animate-fade-in">
-          <div className="bento-card flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
-            <Mascot
-              pose="reading"
-              size={90}
-              speechBubble="Ecco una mini-situazione reale! Leggi il dialogo o tocca i fumetti per ascoltarli. Poi rispondi alle domande di comprensione!"
-            />
-            <div className="space-y-1">
-              <span className="badge-amber">Tappa 3 / 4 • Situazione reale</span>
-              <h2 className="text-2xl font-bold font-display text-ink">
-                {scenarioData.dialogue?.title || scenarioData.scenarioTitle}
-              </h2>
-              <p className="text-xs text-muted">
-                {scenarioData.dialogue?.context || 'Mettiti alla prova nel contesto.'}
-              </p>
-            </div>
-          </div>
-
-          {/* Dialogue Box */}
-          <div className="bento-card space-y-4">
-            <div className="flex items-center justify-between border-b border-edge pb-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-ink">
-                <MessageSquare className="w-4 h-4 text-primary" />
-                <span>Dialogo ambientato</span>
-              </div>
-              <button
-                onClick={() => handleSpeak(scenarioData.dialogue?.text || '')}
-                className="btn-secondary !py-1 !px-2.5 text-xs flex items-center gap-1.5 text-primary"
-              >
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>Ascolta tutto</span>
-              </button>
-            </div>
-
-            <div className="space-y-3 pt-1">
-              {(scenarioData.dialogue?.text || '').split('\n').map((line, lIdx) => {
-                if (!line.trim()) return null;
-                const isEven = lIdx % 2 === 0;
-                return (
-                  <div
-                    key={lIdx}
-                    className={`p-3.5 rounded-2xl border flex items-start justify-between gap-3 text-xs sm:text-sm ${
-                      isEven
-                        ? 'bg-ground border-edge text-ink'
-                        : 'bg-surface border-edge text-ink'
-                    }`}
-                  >
-                    <p className="leading-relaxed flex-1 font-medium">{line}</p>
-                    <button
-                      onClick={() => handleSpeak(line)}
-                      className="p-1 rounded-lg text-muted hover:text-primary transition-colors"
-                      title="Ascolta questa battuta"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Comprehension Questions */}
-          {scenarioData.dialogue?.questions && scenarioData.dialogue.questions.length > 0 && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-ink">
-                <HelpCircle className="w-4 h-4 text-primary" />
-                <span>Domande di comprensione</span>
-              </div>
-
-              {scenarioData.dialogue.questions.map((q, qIdx) => {
-                const selectedOpt = dialogueAnswers[q.id];
-                const isChecked = dialogueChecked[q.id];
-                const isCorrect = (selectedOpt || '').trim().toLowerCase() === q.rispostaCorretta.trim().toLowerCase();
-
-                return (
-                  <div key={q.id || qIdx} className="bento-card space-y-3.5">
-                    <h4 className="text-sm font-bold text-ink">
-                      {qIdx + 1}. {q.domanda}
-                    </h4>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {q.opzioni.map((opt, oIdx) => {
-                        const isThisSelected = selectedOpt === opt;
-                        const isThisCorrect = opt.trim().toLowerCase() === q.rispostaCorretta.trim().toLowerCase();
-
-                        let optClass = 'bg-ground border-edge text-ink hover:border-primary';
-                        if (isChecked) {
-                          if (isThisCorrect) {
-                            optClass = 'bg-moss/30 border-line text-ink';
-                          } else if (isThisSelected) {
-                            optClass = 'bg-bad-soft/40 border-bad text-bad-ink';
-                          }
-                        } else if (isThisSelected) {
-                          optClass = 'bg-surface border-primary text-ink';
-                        }
-
-                        return (
-                          <button
-                            key={oIdx}
-                            disabled={isChecked}
-                            onClick={() => {
-                              setDialogueAnswers((prev) => ({ ...prev, [q.id]: opt }));
-                              setDialogueChecked((prev) => ({ ...prev, [q.id]: true }));
-                            }}
-                            className={`p-3 rounded-xl border text-left text-xs font-semibold transition-all flex items-center justify-between ${optClass}`}
-                          >
-                            <span>{opt}</span>
-                            {isChecked && isThisCorrect && <Check className="w-3.5 h-3.5 text-moss-ink" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {isChecked && (
-                      <p className={`text-xs font-semibold ${isCorrect ? 'text-moss-ink' : 'text-bad-ink'}`}>
-                        {isCorrect ? '✓ Esatto!' : `Risposta corretta: ${q.rispostaCorretta}`}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
             </div>
           )}
+        </>
+      );
+    }
+  }
 
-          {/* Action button to finish */}
-          <div className="flex justify-end pt-2">
-            <button
-              onClick={handleFinishScenario}
-              className="btn-primary flex items-center gap-2 text-sm font-bold !py-3.5 !px-6"
-            >
-              <span>Vedi il riepilogo finale</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* -------------------- 4. TAPPA 4: RIEPILOGO FINALE -------------------- */}
-      {currentStage === 'summary' && scenarioData && (
-        <div className="space-y-6 animate-fade-in">
-          <div className="bento-card text-center py-10 space-y-5">
-            <Mascot
-              pose="celebrating"
-              size={120}
-              speechBubble={`Fantastico lavoro! Hai completato lo scenario "${scenarioData.scenarioTitle}". Le parole salvate sono pronte nella tua tana per il ripasso quotidiano!`}
-            />
-            <div className="space-y-2">
-              <span className="badge-leaf inline-flex items-center gap-1.5">
-                <Trophy className="w-3.5 h-3.5" />
-                <span>Scenario completato con successo!</span>
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-bold font-display text-ink">
-                {scenarioData.scenarioTitle}
-              </h2>
-            </div>
-          </div>
-
-          {/* Stats Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-            <div className="bento-card !p-4 text-center space-y-1">
-              <span className="text-2xl">📚</span>
-              <p className="text-xl font-bold text-ink">{scenarioData.vocabulary.length}</p>
-              <p className="text-[11px] text-muted">Vocaboli esplorati</p>
-            </div>
-
-            <div className="bento-card !p-4 text-center space-y-1">
-              <span className="text-2xl">⭐</span>
-              <p className="text-xl font-bold text-primary">{savedTerms.size}</p>
-              <p className="text-[11px] text-muted">Salvati in tana</p>
-            </div>
-
-            <div className="bento-card !p-4 text-center space-y-1">
-              <span className="text-2xl">🎯</span>
-              <p className="text-xl font-bold text-moss-ink">
-                {correctAnswersCount} / {scenarioData.exercises.length || 8}
-              </p>
-              <p className="text-[11px] text-muted">Esercizi corretti</p>
-            </div>
-
-            <div className="bento-card !p-4 text-center space-y-1">
-              <span className="text-2xl">⚡</span>
-              <p className="text-xl font-bold text-ink">{activeLevel}</p>
-              <p className="text-[11px] text-muted">Livello praticato</p>
-            </div>
-          </div>
-
-          {/* Action Buttons as explicitly requested */}
-          <div className="flex flex-col sm:flex-row gap-3 pt-3">
-            <button
-              onClick={() => handleStartScenario(selectedScenarioId, selectedContextName)}
-              className="btn-secondary flex-1 !py-3.5 text-xs font-bold flex items-center justify-center gap-2"
-            >
-              <RotateCcw className="w-4 h-4 text-primary" />
-              <span>Allenati ancora in questo scenario</span>
-            </button>
-
-            <button
-              onClick={() => setCurrentStage('select')}
-              className="btn-primary flex-1 !py-3.5 text-xs font-bold flex items-center justify-center gap-2"
-            >
-              <Compass className="w-4 h-4" />
-              <span>Scegli un altro scenario</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* -------------------- DEEP DIVE MODAL -------------------- */}
-      {activeDeepDiveWord && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bento-card max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-4 animate-scale-up border-primary/40">
-            <div className="flex items-center justify-between border-b border-edge pb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-bold text-ink">{activeDeepDiveWord}</span>
-                <button
-                  onClick={() => handleSpeak(activeDeepDiveWord)}
-                  className="p-1 rounded-lg bg-surface text-primary hover:bg-primary hover:text-on-primary"
-                >
-                  <Volume2 className="w-4 h-4" />
-                </button>
-              </div>
+  // ------------------------------------------------------------------ the dialogue
+  if (stage === 'dialogue' && data) {
+    return shell(
+      <>
+        <div className="flex items-center gap-3 h-12">
+          {closeButton}
+          <p className="flex-1 text-sm font-bold text-muted truncate">Dialogo</p>
+          {speechOk && (
+            <div className="flex items-center gap-1.5">
               <button
-                onClick={() => setActiveDeepDiveWord(null)}
-                className="text-muted hover:text-ink text-sm font-bold"
+                type="button"
+                aria-pressed={slow}
+                onClick={() => {
+                  setSlow(!slow);
+                  if (playing !== null) playFrom(playing, !slow ? 0.65 : 0.95);
+                }}
+                className={`h-9 px-3 rounded-full flex items-center gap-1.5 text-sm font-bold cursor-pointer border ${slow ? 'bg-primary text-on-primary border-primary' : 'bg-surface border-edge'}`}
               >
-                ✕
+                <Turtle className="w-4 h-4" />
+                Lento
+              </button>
+              <button
+                type="button"
+                onClick={() => (playing === null ? playFrom(0, rate) : stopAudio())}
+                className="h-9 px-3 rounded-full bg-primary text-on-primary flex items-center gap-1.5 text-sm font-bold cursor-pointer"
+              >
+                {playing === null ? <Play className="w-4 h-4" fill="currentColor" /> : <Pause className="w-4 h-4" fill="currentColor" />}
+                {playing === null ? 'Ascolta' : 'Ferma'}
               </button>
             </div>
+          )}
+        </div>
 
-            {isDeepDiveLoading ? (
-              <div className="py-10 text-center space-y-3">
-                <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
-                <p className="text-xs text-muted">Analisi approfondita del termine in corso...</p>
-              </div>
-            ) : deepDiveData ? (
-              <div className="space-y-4 text-xs">
-                {/* Base Form Info Row (if conjugated/inflected form) */}
-                {deepDiveData.formaBase && deepDiveData.formaBase.parola && (
-                  <div className="bg-ground p-3 rounded-xl border border-primary/50 flex items-center justify-between gap-2 animate-fade-in">
-                    <div className="flex items-center gap-1.5 flex-wrap text-xs text-ink leading-relaxed">
-                      <span className="text-sm select-none">🔤</span>
-                      <span className="font-bold text-primary">{activeDeepDiveWord}</span>
-                      <span className="text-ink font-medium">
-                        {(() => {
-                          const rel = (deepDiveData.formaBase.relazione || 'forma di').trim();
-                          let cleanRel = rel.replace(/^è\s+/i, '');
-                          if (!/^(il|la|lo|l'|i|gli|le|un|una|uno)\s+/i.test(cleanRel)) {
-                            const isFeminine = /^(terza|forma|declinazione|coniugazione)\b/i.test(cleanRel);
-                            cleanRel = `${isFeminine ? 'la' : 'il'} ${cleanRel}`;
-                          }
-                          return `è ${cleanRel}`;
-                        })()}
+        <div className="flex-1 pt-3 pb-40 animate-screen">
+          <h1 className="text-[1.6rem] leading-tight font-bold text-balance">{data.dialogue.title}</h1>
+          {data.dialogue.context && <p className="text-muted mt-1">{data.dialogue.context}</p>}
+
+          {speechOk && (
+            <button
+              type="button"
+              aria-pressed={listenOnly}
+              onClick={() => {
+                setListenOnly(!listenOnly);
+                setRevealed(new Set());
+              }}
+              className={`mt-4 w-full rounded-2xl border-[1.5px] p-3.5 flex items-center gap-3 text-left cursor-pointer ${
+                listenOnly ? 'bg-primary/10 border-primary' : 'bg-surface border-edge'
+              }`}
+            >
+              <Ear className={`w-6 h-6 shrink-0 ${listenOnly ? 'text-primary' : 'text-muted'}`} />
+              <span className="flex-1">
+                <span className="block font-bold leading-tight">Prima solo ascolto</span>
+                <span className="block text-sm text-muted">Nasconde le battute: tocca una battuta per leggerla.</span>
+              </span>
+              <span className={`shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors ${listenOnly ? 'bg-primary' : 'bg-ink/20'}`}>
+                <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${listenOnly ? 'translate-x-5' : ''}`} />
+              </span>
+            </button>
+          )}
+
+          <ol className="mt-5 space-y-3.5">
+            {lines.map((line, i) => {
+              const right = line.part % 2 === 1;
+              const hidden = listenOnly && !revealed.has(i);
+              if (!line.speaker) {
+                return (
+                  <li key={i} ref={(el) => { lineRefs.current[i] = el; }} className="text-center text-sm italic text-muted px-4" lang={targetLang}>
+                    {line.text}
+                  </li>
+                );
+              }
+              return (
+                <li key={i} ref={(el) => { lineRefs.current[i] = el; }} className={`flex items-end gap-2 ${right ? 'flex-row-reverse' : ''}`}>
+                  <div className="min-w-0 max-w-[82%]">
+                    <p className={`text-xs font-bold text-muted mb-1 px-1 ${right ? 'text-right' : ''}`}>{line.speaker}</p>
+                    <div
+                      onClick={hidden ? () => setRevealed((prev) => new Set(prev).add(i)) : undefined}
+                      className={`rounded-[20px] px-4 py-3 font-word text-[1.15rem] leading-snug border-[1.5px] transition-shadow ${
+                        right ? 'bg-primary/10 border-primary/25 rounded-br-md' : 'bg-surface border-edge rounded-bl-md'
+                      } ${playing === i ? 'shadow-[0_0_0_3px_var(--primary)]' : ''} ${hidden ? 'cursor-pointer' : ''}`}
+                      lang={targetLang}
+                    >
+                      {hidden ? (
+                        <span className="blur-[7px] select-none" aria-label="Battuta nascosta: tocca per leggerla">
+                          {line.text}
+                        </span>
+                      ) : (
+                        <TapText text={line.text} active={lookup.card?.word} onWord={lookup.open} />
+                      )}
+                    </div>
+                  </div>
+                  {speechOk && (
+                    <button
+                      type="button"
+                      onClick={() => (playing === i ? stopAudio() : playFrom(i, rate, true))}
+                      className="shrink-0 w-10 h-10 rounded-full bg-ink/6 text-ink flex items-center justify-center cursor-pointer"
+                      aria-label={`Ascolta la battuta di ${line.speaker}`}
+                    >
+                      {playing === i ? <Pause className="w-4 h-4" fill="currentColor" /> : <Volume2 className="w-[1.1rem] h-[1.1rem]" />}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+
+        {bottomBar(
+          lookup.panel || (
+            <button
+              type="button"
+              onClick={() => {
+                stopAudio();
+                setIndex(0);
+                window.scrollTo(0, 0);
+                if (questions.length) setStage('questions');
+                else finish();
+              }}
+              className="btn-zucca w-full text-base"
+            >
+              {questions.length ? `Vai alle domande, ${questions.length}` : 'Ho finito'}
+            </button>
+          )
+        )}
+      </>
+    );
+  }
+
+  // ------------------------------------------------------------------ result
+  if (stage === 'result' && data) {
+    const total = plays.length + questions.length;
+    const right = Object.values(outcomes).filter((o) => o !== 'wrong').length;
+    const good = total === 0 || right / total >= 0.7;
+    const toKeep = scenarioWords.filter((w) => !vocabItems.some((v) => normalizeLoose(viewOf(v, nativeLang).foreign) === normalizeLoose(w.term)) || savedTerms.has(normalizeLoose(w.term)));
+    return (
+      <div className="max-w-xl mx-auto pb-28 animate-screen">
+        {good && total > 0 && <Confetti />}
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+          <Mascot pose={good ? 'happy' : 'thinking'} size={150} variant="blend" mood={good ? 'cheer' : 'idle'} className="mx-auto" />
+          <p className="text-sm font-bold opacity-70 mt-1">{title}</p>
+          <h1 className="text-[2rem] leading-tight font-bold">
+            {total > 0 ? (
+              <>
+                <CountUp to={right} /> su {total}
+              </>
+            ) : (
+              'Scenario finito'
+            )}
+          </h1>
+          <p className="opacity-75 mt-1">{good ? 'In questa situazione te la cavi.' : 'Ancora un giro e ci sei: rifallo quando vuoi.'}</p>
+        </header>
+        <div className="px-5 mt-6 space-y-6">
+          {toKeep.length > 0 && (
+            <section>
+              <h2 className="text-lg font-bold mb-2">Tieni le parole che ti servono</h2>
+              <ul className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card">
+                {toKeep.map((w) => {
+                  const kept = savedTerms.has(normalizeLoose(w.term));
+                  return (
+                    <li key={w.id} className="flex items-center gap-3 px-4 py-3">
+                      <span className="flex-1 min-w-0">
+                        <span className="block font-word text-lg font-semibold leading-tight" lang={targetLang}>
+                          {w.term}
+                        </span>
+                        <span className="block text-sm text-muted">{w.translation}</span>
                       </span>
                       <button
                         type="button"
-                        onClick={() => handleOpenDeepDive(deepDiveData.formaBase!.parola)}
-                        className="inline-flex items-center gap-1 font-bold text-primary hover:underline cursor-pointer bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded-lg border border-primary/30 transition-all ml-0.5"
-                        title={`Apri approfondimento per la forma base "${deepDiveData.formaBase.parola}"`}
+                        disabled={kept}
+                        onClick={() => saveWord(w)}
+                        className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center cursor-pointer ${kept ? 'bg-reward text-on-reward' : 'bg-primary/10 text-primary'}`}
+                        aria-label={kept ? `${w.term} è nella tana` : `Salva ${w.term} nella tana`}
                       >
-                        <span className="font-bold underline underline-offset-2">{deepDiveData.formaBase.parola}</span>
-                        {deepDiveData.formaBase.traduzione && (
-                          <span className="text-moss-ink font-normal">({deepDiveData.formaBase.traduzione})</span>
-                        )}
-                        <span className="text-[10px]">↗</span>
+                        <Star className="w-5 h-5" fill={kept ? 'currentColor' : 'none'} />
                       </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Verb Forms Table (if verb: regular or irregular) */}
-                {(deepDiveData.tipoVerbo || deepDiveData.formeVerbali) && (
-                  <VerbFormsTable
-                    tipoVerbo={deepDiveData.tipoVerbo}
-                    forms={deepDiveData.formeVerbali}
-                    formaBase={deepDiveData.formaBase}
-                    currentWord={activeDeepDiveWord}
-                    onSelectForm={(word) => handleOpenDeepDive(word)}
-                  />
-                )}
-
-                {deepDiveData.significati && deepDiveData.significati.length > 0 && (
-                  <div className="space-y-2">
-                    <span className="text-primary font-bold block text-xs uppercase tracking-wider">
-                      Significati distinti ({deepDiveData.significati.length}):
-                    </span>
-                    <div className="space-y-2">
-                      {deepDiveData.significati.map((item: any, sIdx: number) => (
-                        <div key={sIdx} className="p-3 rounded-xl bg-ground border border-edge space-y-1 text-xs">
-                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                            <span className="font-bold text-ink">{sIdx + 1}. {item.traduzione}</span>
-                            {item.contesto && (
-                              <span className="text-[10px] text-moss-ink bg-surface px-1.5 py-0.5 rounded border border-edge">
-                                {item.contesto}
-                              </span>
-                            )}
-                          </div>
-                          {item.spiegazione && <p className="text-ink text-[11px]">{item.spiegazione}</p>}
-                          {item.esempio && (
-                            <p className="text-primary italic text-[11px]">"{item.esempio}" {item.esempioTraduzione && <span className="text-muted">({item.esempioTraduzione})</span>}</p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {deepDiveData.significato && (
-                  <div className="p-3 rounded-xl bg-ground border border-edge">
-                    <span className="text-primary font-bold block mb-1">Significato principale</span>
-                    <p className="text-ink">{deepDiveData.significato}</p>
-                  </div>
-                )}
-
-                {deepDiveData.sfumature && (
-                  <div className="p-3 rounded-xl bg-ground border border-edge">
-                    <span className="text-moss-ink font-bold block mb-1">Uso e sfumature</span>
-                    <p className="text-ink">{deepDiveData.sfumature}</p>
-                  </div>
-                )}
-
-                {deepDiveData.collocazioni && deepDiveData.collocazioni.length > 0 && (
-                  <div className="space-y-1.5">
-                    <span className="text-ink font-bold block">Collocazioni tipiche:</span>
-                    <div className="space-y-1">
-                      {deepDiveData.collocazioni.map((c: any, cIdx: number) => (
-                        <div key={cIdx} className="p-2 rounded-lg bg-ground flex justify-between">
-                          <span className="text-primary font-semibold">{c.target}</span>
-                          <span className="text-muted">{c.native}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  onClick={() => {
-                    handleSaveWord(
-                      activeDeepDiveWord,
-                      deepDiveData.significato || activeDeepDiveWord,
-                      deepDiveData.esempi?.[0]?.en || '',
-                      undefined,
-                      deepDiveData.formeVerbali
-                    );
-                    setActiveDeepDiveWord(null);
-                  }}
-                  className="btn-primary w-full !py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 mt-2"
-                >
-                  <Star className="w-3.5 h-3.5" />
-                  <span>Salva nella Tana</span>
-                </button>
-              </div>
-            ) : (
-              <div className="py-6 text-center text-xs text-muted">
-                Nessun approfondimento disponibile.
-              </div>
-            )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+          <div className="space-y-2.5">
+            <button type="button" onClick={() => start(scenarioId, contextName)} className="btn-zucca w-full text-base">
+              Rifai con parole nuove
+            </button>
+            <button type="button" onClick={() => setStage('select')} className="btn-secondary w-full text-base">
+              Scegli un altro scenario
+            </button>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  // ------------------------------------------------------------------ choice
+  const mine = (Object.values(records) as ScenarioRecord[])
+    .filter((r) => r.scenarioId?.startsWith('custom_') && r.nome)
+    .sort((a, b) => (b.ultimaPraticaIl || 0) - (a.ultimaPraticaIl || 0))
+    .slice(0, 4);
+  const statusOf = (id: string) => {
+    const rec = records[id];
+    if (!rec) return null;
+    if (rec.status === 'completato') return { done: true, label: rec.volteCompletato > 1 ? `Fatto ${rec.volteCompletato} volte` : 'Fatto' };
+    return { done: false, label: 'Iniziato' };
+  };
+  const row = (id: string, name: string, description: string | null, Icon: React.ComponentType<{ className?: string }>) => {
+    const status = statusOf(id);
+    return (
+      <li key={id}>
+        <button
+          type="button"
+          onClick={() => start(id, name)}
+          className="w-full min-h-[4.75rem] px-4 py-3 rounded-2xl border-[1.5px] border-edge bg-surface shadow-[0_3px_0_var(--edge)] flex items-center gap-3.5 text-left cursor-pointer transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-none"
+        >
+          <span className={`shrink-0 w-12 h-12 rounded-full flex items-center justify-center ${status?.done ? 'bg-ok-soft text-ok-ink' : 'bg-primary/10 text-primary'}`}>
+            <Icon className="w-6 h-6" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-bold leading-tight">{name}</span>
+            {description && <span className="block text-sm text-muted leading-snug mt-0.5">{description}</span>}
+            {status && <span className={`block text-xs font-bold mt-1 ${status.done ? 'text-ok-ink' : 'text-reward-ink'}`}>{status.label}</span>}
+          </span>
+          <ChevronRight className="w-5 h-5 shrink-0 text-muted" />
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-28">
+      <button type="button" onClick={onBackToHome} className="h-10 -ml-2 px-2 rounded-full flex items-center gap-1.5 text-sm font-bold text-muted cursor-pointer">
+        <ArrowLeft className="w-5 h-5" />
+        Oggi
+      </button>
+      <h1 className="text-2xl font-bold mt-1">Scenari</h1>
+      <p className="text-muted mt-1">Una situazione vera: le parole che servono, gli esercizi e un dialogo da ascoltare.</p>
+
+      {failed && (
+        <p role="alert" className="mt-4 rounded-2xl bg-bad-soft text-bad-ink p-3.5 text-sm font-medium leading-snug">
+          Non sono riuscito a preparare lo scenario. Controlla la connessione e riprova.
+        </p>
       )}
+
+      <form
+        className="mt-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (custom.trim()) start(`custom_${Date.now()}`, custom.trim());
+        }}
+      >
+        <label htmlFor="scenario-custom" className="block text-sm font-bold text-muted mb-2">
+          Descrivi tu la situazione
+        </label>
+        <div className="flex items-center gap-2">
+          <input
+            id="scenario-custom"
+            type="text"
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+            placeholder="Noleggiare un'auto a Dublino"
+            className="input-tana flex-1 min-w-0 h-14 text-base"
+            maxLength={120}
+            enterKeyHint="go"
+          />
+          <button type="submit" disabled={!custom.trim()} className="shrink-0 w-14 h-14 rounded-2xl bg-primary text-on-primary flex items-center justify-center cursor-pointer disabled:opacity-40" aria-label="Crea lo scenario">
+            <Send className="w-5 h-5" />
+          </button>
+        </div>
+      </form>
+
+      {mine.length > 0 && (
+        <>
+          <h2 className="text-sm font-bold text-muted mt-6 mb-2">Le tue situazioni</h2>
+          <ul className="space-y-2.5">{mine.map((r) => row(r.scenarioId, r.nome, null, MessageCircle))}</ul>
+        </>
+      )}
+
+      <h2 className="text-sm font-bold text-muted mt-6 mb-2">Situazioni pronte</h2>
+      <ul className="space-y-2.5">{PREDEFINED_SCENARIOS.map((s) => row(s.id, s.name, s.description, ICONS[s.id] || MessageCircle))}</ul>
     </div>
   );
 };
