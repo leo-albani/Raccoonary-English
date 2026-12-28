@@ -934,7 +934,7 @@ La persona che legge è di madrelingua ${nativeName} (${nativeLang}).
 Includi:
 1. Titolo in ${targetName} e traduzione in ${nativeName}.
 2. Testo suddiviso in 3-5 paragrafi ben articolati e piacevoli da leggere.
-3. 5-6 domande di comprensione a scelta multipla progressive e stimolanti (domande e opzioni in ${targetName}, con spiegazione in ${nativeName}).
+3. 5 domande di comprensione a scelta multipla (domande e opzioni in ${targetName}, spiegazione in ${nativeName}), di tipo diverso: un dettaglio, l'idea principale, un'inferenza (qualcosa che il testo fa capire senza dirlo), il significato di una parola o espressione nel contesto, l'atteggiamento o lo scopo di chi scrive. Le 3 opzioni sbagliate devono ingannare chi ha letto in fretta: riprendono parole o dettagli che nel testo ci sono ma riferiti ad altro, oppure dicono qualcosa di plausibile che il testo non dice. Non devono essere scartabili col buon senso senza aver letto, e una sola opzione deve essere difendibile col testo. Lunghezze simili. La spiegazione indica il punto del testo che dà la risposta.
 4. 5-8 vocaboli chiave evidenziati nel testo con traduzione in ${nativeName}, pronuncia IPA approssimata e contesto d'uso.
 
 Rispondi SOLO in JSON con la struttura esatta:

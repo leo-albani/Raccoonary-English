@@ -26,7 +26,7 @@ import { ExercisePlayer, fromLegacyExercise, fromReviewExercise, PlayExercise, P
 import { Markdown } from '../../ui/Markdown';
 import { TailProgress } from '../../ui/TailRings';
 import { Confetti, CountUp } from '../../ui/Confetti';
-import { ReadingSection } from '../reading/ReadingSection';
+import { ReadingPlayer } from '../reading/ReadingPlayer';
 
 /**
  * One lesson of the path, full screen: new words are shown first and then asked,
@@ -447,32 +447,25 @@ export const LessonRunner: React.FC<LessonRunnerProps> = ({
         )}
 
         {step === 'reading' && reading && (
-          <>
-            <div className="flex items-center gap-3 h-12">
-              {closeButton}
-              <p className="flex-1 text-sm font-bold text-muted truncate">Lettura, livello {level}</p>
-            </div>
-            <div className="pb-[max(env(safe-area-inset-bottom),1.25rem)]">
-              <ReadingSection
-                readingData={reading}
-                targetLang={targetLang}
-                nativeLang={nativeLang}
-                targetName={targetName}
-                nativeName={nativeName}
-                currentLevel={level}
-                onSaveVocabItem={onSaveVocabItem}
-                onSaveExerciseError={onSaveExerciseError}
-                onCompleteReading={(_lvl, right, total) => {
-                  onCompleteReading?.(level);
-                  setScore({ right, total: total || 1 });
-                  playSound('sessionComplete');
-                  haptic.win();
-                  setStep('result');
-                }}
-                mode="guided_lesson"
-              />
-            </div>
-          </>
+          <ReadingPlayer
+            reading={reading}
+            targetLang={targetLang}
+            nativeLang={nativeLang}
+            targetName={targetName}
+            nativeName={nativeName}
+            label={`Lettura, livello ${level}`}
+            onSaveVocabItem={onSaveVocabItem}
+            onSaveExerciseError={onSaveExerciseError}
+            onDone={(right, total) => {
+              onCompleteReading?.(level);
+              // A text with no questions counts as read.
+              setScore(total > 0 ? { right, total } : { right: 1, total: 1 });
+              playSound('sessionComplete');
+              haptic.win();
+              setStep('result');
+            }}
+            onClose={onClose}
+          />
         )}
 
         {step === 'result' && (

@@ -1,10 +1,28 @@
 import React, { useState } from 'react';
+import {
+  ChefHat,
+  Clapperboard,
+  Cpu,
+  Dices,
+  FlaskConical,
+  Landmark,
+  Leaf,
+  Music,
+  Newspaper,
+  Plane,
+  Star,
+  TrendingUp,
+  Trophy,
+} from 'lucide-react';
 import { Mascot } from '../mascot/Mascot';
-import { CEFRLevel, ReadingText, UserProfile, VocabItem, ExerciseError } from '../types';
+import { CEFRLevel, ExerciseError, ReadingText, UserProfile, VocabItem } from '../types';
 import { generateReadingText } from '../services/gemini';
 import { NATIVE_LANGUAGES, TARGET_LANGUAGES } from '../data/languages';
-import { INTEREST_OPTIONS, INTEREST_ICONS } from '../data/interests';
-import { ReadingSection } from '../components/reading/ReadingSection';
+import { INTEREST_OPTIONS } from '../data/interests';
+import { playSound } from '../services/sound';
+import { haptic } from '../services/haptics';
+import { ReadingPlayer } from '../components/reading/ReadingPlayer';
+import { Confetti, CountUp } from '../ui/Confetti';
 
 interface ReadingProps {
   onSaveVocabItem: (item: VocabItem) => void;
@@ -15,289 +33,254 @@ interface ReadingProps {
 }
 
 const CEFR_LEVELS: CEFRLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const SURPRISE = 'Sorprendimi';
 
-const getNextLevel = (lvl: CEFRLevel): CEFRLevel | null => {
-  const idx = CEFR_LEVELS.indexOf(lvl);
-  return idx >= 0 && idx < CEFR_LEVELS.length - 1 ? CEFR_LEVELS[idx + 1] : null;
+const TOPIC_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  [SURPRISE]: Dices,
+  Sport: Trophy,
+  Musica: Music,
+  'Cinema e TV': Clapperboard,
+  Tecnologia: Cpu,
+  Viaggi: Plane,
+  Cucina: ChefHat,
+  Finanza: TrendingUp,
+  Scienza: FlaskConical,
+  'Storia e cultura': Landmark,
+  Attualità: Newspaper,
+  Natura: Leaf,
 };
 
-export const Reading: React.FC<ReadingProps> = ({
-  onSaveVocabItem,
-  onSaveExerciseError,
-  onCompleteReading,
-  userProfile,
-}) => {
-  const activeStudyLevel = (userProfile?.livelloStudioAttivo || userProfile?.currentLevel || 'A1') as CEFRLevel;
-  const nextStudyLevel = getNextLevel(activeStudyLevel);
-  const userInterests = userProfile?.interessi || [];
+type View = 'setup' | 'loading' | 'reading' | 'result';
 
-  // Setup / Selector state
-  const [selectedLevel, setSelectedLevel] = useState<CEFRLevel>(activeStudyLevel);
-  const [selectedGenre, setSelectedGenre] = useState<string>('Sorprendimi');
-
-  // Reading state
-  const [readingText, setReadingText] = useState<ReadingText | null>(null);
-  const [currentGenre, setCurrentGenre] = useState<string>('Sorprendimi');
-  const [currentLevel, setCurrentLevel] = useState<CEFRLevel>(activeStudyLevel);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
+export const Reading: React.FC<ReadingProps> = ({ onSaveVocabItem, onSaveExerciseError, onCompleteReading, userProfile }) => {
+  const activeLevel = (userProfile?.livelloStudioAttivo || userProfile?.currentLevel || 'A1') as CEFRLevel;
+  const interests = userProfile?.interessi || [];
   const targetLang = userProfile?.activeProfileId || 'en';
   const nativeLang = userProfile?.nativeLanguage || 'it';
   const targetName = TARGET_LANGUAGES.find((l) => l.code === targetLang)?.name || targetLang.toUpperCase();
   const nativeName = NATIVE_LANGUAGES.find((l) => l.code === nativeLang)?.name || nativeLang.toUpperCase();
 
-  const handleGenerateReading = async (levelToLoad = selectedLevel, genreToLoad = selectedGenre) => {
-    setIsLoading(true);
-    setErrorMessage(null);
-    setCurrentLevel(levelToLoad);
-    setCurrentGenre(genreToLoad);
+  const [view, setView] = useState<View>('setup');
+  const [level, setLevel] = useState<CEFRLevel>(activeLevel);
+  const [topic, setTopic] = useState<string>(SURPRISE);
+  const [text, setText] = useState<ReadingText | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [score, setScore] = useState({ right: 0, total: 0 });
+  const [savedWords, setSavedWords] = useState<Set<string>>(new Set());
 
+  // The learner's own interests come first.
+  const topics = [SURPRISE, ...interests.filter((i) => TOPIC_ICONS[i]), ...INTEREST_OPTIONS.filter((i) => !interests.includes(i))];
+
+  const generate = async () => {
+    setView('loading');
+    setFailed(false);
     try {
-      const data = await generateReadingText(
-        levelToLoad,
-        genreToLoad,
-        targetLang,
-        nativeLang,
-        targetName,
-        nativeName
-      );
-      setReadingText(data);
-    } catch (e: any) {
-      console.error('Error generating reading:', e);
-      setErrorMessage(e.message || 'Errore durante la generazione della lettura. Riprova tra poco.');
-    } finally {
-      setIsLoading(false);
+      const data = await generateReadingText(level, topic, targetLang, nativeLang, targetName, nativeName);
+      if (!data.paragraphs?.length && !data.testo) throw new Error('empty');
+      setText(data);
+      setSavedWords(new Set());
+      setView('reading');
+    } catch {
+      setFailed(true);
+      setView('setup');
     }
   };
 
-  const handleBackToSetup = () => {
-    setReadingText(null);
-    setErrorMessage(null);
-  };
+  if (view === 'loading') {
+    return (
+      <div className="fixed inset-0 z-[60] bg-ground flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <Mascot pose="reading" size={130} />
+        <p className="font-bold text-lg">Scrivo il testo…</p>
+        <p className="text-muted">
+          {topic === SURPRISE ? 'Argomento a sorpresa' : topic}, livello {level}
+        </p>
+      </div>
+    );
+  }
 
-  const isAdvanceText = currentLevel === nextStudyLevel;
-  const isConsolidation = currentLevel === activeStudyLevel;
-
-  return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6 pb-28">
-      {/* -------------------- 1. SETUP / CHOICE SCREEN -------------------- */}
-      {!readingText && !isLoading && (
-        <div className="space-y-6 max-w-2xl mx-auto animate-fade-in">
-          {/* Header Bento Card */}
-          <div className="bento-card flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
-            <Mascot pose="reading" size={90} speechBubble="Cosa ti va di leggere oggi?" />
-            <div>
-              <span className="badge-muschio mb-2 inline-flex">📖 Comprensione del testo</span>
-              <h1 className="text-2xl sm:text-3xl font-bold font-display text-ink">
-                Cosa vuoi leggere oggi?
-              </h1>
-              <p className="text-xs sm:text-sm text-ink/80 font-medium mt-1">
-                Personalizza il livello CEFR e il genere per generare una lettura su misura per te.
-              </p>
-            </div>
-          </div>
-
-          {errorMessage && (
-            <div className="p-4 rounded-2xl bg-reward-soft/40 border border-reward/50 text-reward-ink text-xs font-bold flex items-center gap-2">
-              <span>⚠️</span>
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {/* Setup Form Bento Card */}
-          <div className="bento-card space-y-6">
-            {/* Level Selector */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-ink font-display uppercase tracking-wider flex items-center gap-1.5">
-                  <span>🎯</span>
-                  <span>Livello di lettura</span>
-                </label>
-                <span className="text-[11px] text-ink/70 font-semibold">
-                  Tuo livello attivo: <span className="font-black text-moss-ink">{activeStudyLevel}</span>
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                {CEFR_LEVELS.map((lvl) => {
-                  const isSelected = selectedLevel === lvl;
-                  const isUserActive = lvl === activeStudyLevel;
-                  const isNext = lvl === nextStudyLevel;
-
-                  return (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => setSelectedLevel(lvl)}
-                      className={`p-3 rounded-2xl border-2 font-display text-sm font-bold transition-all cursor-pointer flex flex-col items-center justify-center gap-1 relative ${
-                        isSelected
-                          ? 'border-primary bg-primary text-on-primary shadow-md'
-                          : 'border-line/30 bg-ground hover:border-line text-ink'
-                      }`}
-                    >
-                      <span className="text-base font-extrabold">{lvl}</span>
-                      <div className="flex items-center gap-0.5">
-                        {isUserActive && (
-                          <span
-                            className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold uppercase ${
-                              isSelected ? 'bg-ground/30 text-on-primary' : 'bg-moss/25 text-moss-ink'
-                            }`}
-                          >
-                            Tuo
-                          </span>
-                        )}
-                        {isNext && (
-                          <span
-                            className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold uppercase ${
-                              isSelected ? 'bg-ground/30 text-on-primary' : 'bg-primary/20 text-primary'
-                            }`}
-                          >
-                            i+1
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Genre Selector */}
-            <div className="space-y-2.5 pt-4 border-t border-line/20">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-ink font-display uppercase tracking-wider flex items-center gap-1.5">
-                  <span>🎨</span>
-                  <span>Genere & Argomento</span>
-                </label>
-                <span className="text-[11px] text-ink/70 font-medium">
-                  Seleziona un tema
-                </span>
-              </div>
-
-              {/* Fixed "Sorprendimi" Option */}
-              <button
-                type="button"
-                onClick={() => setSelectedGenre('Sorprendimi')}
-                className={`w-full p-4 rounded-2xl border-2 font-display text-sm font-bold transition-all cursor-pointer flex items-center justify-between text-left ${
-                  selectedGenre === 'Sorprendimi'
-                    ? 'border-primary bg-primary text-on-primary shadow-md'
-                    : 'border-primary/40 bg-ground hover:border-primary text-ink'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">🎲</span>
-                  <div>
-                    <div className="font-extrabold text-sm sm:text-base">Sorprendimi!</div>
-                    <div className={`text-xs font-medium ${selectedGenre === 'Sorprendimi' ? 'text-on-primary/80' : 'text-ink/70'}`}>
-                      Rocky sceglierà una storia varia, curiosa e intrigante per te
-                    </div>
-                  </div>
-                </div>
-                {selectedGenre === 'Sorprendimi' && (
-                  <span className="text-on-primary font-black text-base">✓</span>
-                )}
-              </button>
-
-              {/* Interests / Topics Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
-                {INTEREST_OPTIONS.map((genre) => {
-                  const isSelected = selectedGenre === genre;
-                  const isRecommended = userInterests.includes(genre);
-
-                  return (
-                    <button
-                      key={genre}
-                      type="button"
-                      onClick={() => setSelectedGenre(genre)}
-                      className={`p-3.5 rounded-2xl border-2 font-display text-xs font-bold transition-all cursor-pointer flex flex-col justify-between items-start gap-1.5 text-left relative min-h-[70px] ${
-                        isSelected
-                          ? 'border-primary bg-primary text-on-primary shadow-md'
-                          : 'border-line/30 bg-ground hover:border-line text-ink'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full">
-                        <span className="text-lg">{INTEREST_ICONS[genre] || '✨'}</span>
-                        {isRecommended && (
-                          <span
-                            className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full tracking-wider ${
-                              isSelected
-                                ? 'bg-ground/30 text-on-primary'
-                                : 'bg-moss/25 text-moss-ink border border-line/30'
-                            }`}
-                          >
-                            Consigliato
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-extrabold text-xs leading-snug">{genre}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Action Button */}
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => handleGenerateReading(selectedLevel, selectedGenre)}
-                className="btn-zucca w-full py-4 text-base shadow-md flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>Genera lettura</span>
-                <span>→</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* -------------------- 2. LOADING SCREEN -------------------- */}
-      {isLoading && (
-        <div className="bento-card text-center py-16 space-y-4 max-w-2xl mx-auto animate-fade-in">
-          <Mascot
-            pose="reading"
-            size={140}
-            speechBubble={`Sto scrivendo un brano di livello ${selectedLevel} sul tema "${selectedGenre}"...`}
-          />
-          <div className="space-y-1">
-            <h3 className="text-xl font-bold font-display text-ink">
-              Rocky sta scrivendo per te...
-            </h3>
-            <p className="text-xs text-moss-ink font-medium">
-              Stile esami Cambridge • Livello {selectedLevel} • Argomento {selectedGenre}
-            </p>
-          </div>
-          <div className="w-8 h-8 border-3 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
-        </div>
-      )}
-
-      {/* -------------------- 3. READING & COMPREHENSION SCREEN (REUSABLE SECTION) -------------------- */}
-      {readingText && !isLoading && (
-        <div className="max-w-3xl mx-auto animate-fade-in">
-          <ReadingSection
-            readingData={readingText}
+  if (view === 'reading' && text) {
+    return (
+      <div className="fixed inset-0 z-[60] bg-ground text-ink overflow-y-auto">
+        <div className="max-w-xl mx-auto min-h-dvh flex flex-col px-5 pt-[max(env(safe-area-inset-top),0.75rem)]">
+          <ReadingPlayer
+            reading={text}
             targetLang={targetLang}
             nativeLang={nativeLang}
             targetName={targetName}
             nativeName={nativeName}
-            currentLevel={currentLevel}
-            currentGenre={currentGenre}
-            isAdvanceText={isAdvanceText}
-            isConsolidation={isConsolidation}
+            label={`${text.genre && text.genre !== SURPRISE ? text.genre : 'Lettura'} ${text.level || level}`}
             onSaveVocabItem={onSaveVocabItem}
             onSaveExerciseError={onSaveExerciseError}
-            onCompleteReading={(lvl) => {
-              if (onCompleteReading) {
-                onCompleteReading(lvl);
-              }
+            onDone={(right, total) => {
+              onCompleteReading?.(text.level || level);
+              setScore({ right, total });
+              playSound('sessionComplete');
+              haptic.win();
+              setView('result');
             }}
-            onRegenerate={() => handleGenerateReading(currentLevel, currentGenre)}
-            onChangeTopic={handleBackToSetup}
-            mode="standalone"
+            onClose={() => setView('setup')}
           />
         </div>
+      </div>
+    );
+  }
+
+  if (view === 'result' && text) {
+    const good = score.total === 0 || score.right / score.total >= 0.7;
+    const words = text.vocabulary || [];
+    return (
+      <div className="max-w-xl mx-auto pb-28 animate-screen">
+        {good && score.total > 0 && <Confetti />}
+        <header className="bg-tela text-[#1c2740] rounded-b-[28px] px-5 pb-6 pt-[max(env(safe-area-inset-top),1.25rem)] text-center">
+          <Mascot pose={good ? 'happy' : 'thinking'} size={150} variant="blend" mood={good ? 'cheer' : 'idle'} className="mx-auto" />
+          <p className="text-sm font-bold opacity-70 mt-1">{text.title}</p>
+          <h1 className="text-[2rem] leading-tight font-bold">
+            {score.total > 0 ? (
+              <>
+                <CountUp to={score.right} /> su {score.total}
+              </>
+            ) : (
+              'Lettura finita'
+            )}
+          </h1>
+          <p className="opacity-75 mt-1">
+            {score.total === 0
+              ? 'Questa volta non c\u2019erano domande.'
+              : good
+              ? 'Hai capito bene il testo.'
+              : 'Qualche passaggio ti è sfuggito: gli errori sono nel Ripasso.'}
+          </p>
+        </header>
+
+        <div className="px-5 mt-6 space-y-6">
+          {words.length > 0 && (
+            <section>
+              <h2 className="text-lg font-bold mb-2">Parole chiave del testo</h2>
+              <ul className="bg-surface rounded-[20px] border border-edge divide-y divide-edge overflow-hidden shadow-card">
+                {words.map((w, i) => {
+                  const isSaved = savedWords.has(w.word);
+                  return (
+                    <li key={`${w.word}_${i}`} className="flex items-center gap-3 px-4 py-3">
+                      <span className="flex-1 min-w-0">
+                        <span className="block font-word text-lg font-semibold leading-tight" lang={targetLang}>
+                          {w.word}
+                          {w.ipa && <span className="font-sans text-sm font-normal text-muted"> {w.ipa}</span>}
+                        </span>
+                        <span className="block text-sm text-muted">{w.translation}</span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isSaved}
+                        onClick={() => {
+                          onSaveVocabItem({
+                            id: `vocab_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                            term: w.word,
+                            translation: w.translation,
+                            sourceLang: targetLang as 'it' | 'en',
+                            targetLang: nativeLang as 'it' | 'en',
+                            synonyms: [],
+                            exampleSource: w.context || '',
+                            exampleTranslation: '',
+                            ...(w.ipa ? { ipa: w.ipa } : {}),
+                            origin: 'reading_word',
+                            originDetail: `Lettura: ${text.title}`,
+                            createdAt: Date.now(),
+                            lastReviewedAt: null,
+                            box: 1,
+                            nextReviewAt: Date.now(),
+                            correctStreak: 0,
+                            wrongCount: 0,
+                          });
+                          playSound('acorn');
+                          setSavedWords((prev) => new Set(prev).add(w.word));
+                        }}
+                        className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center cursor-pointer ${
+                          isSaved ? 'bg-reward text-on-reward' : 'bg-primary/10 text-primary'
+                        }`}
+                        aria-label={isSaved ? `${w.word} è nella tana` : `Salva ${w.word} nella tana`}
+                      >
+                        <Star className="w-5 h-5" fill={isSaved ? 'currentColor' : 'none'} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+          <div className="space-y-2.5">
+            <button type="button" onClick={generate} className="btn-zucca w-full text-base">
+              Un'altra lettura così
+            </button>
+            <button type="button" onClick={() => setView('setup')} className="btn-secondary w-full text-base">
+              Cambia argomento o livello
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-xl mx-auto px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-44">
+      <h1 className="text-2xl font-bold">Letture</h1>
+      <p className="text-muted mt-1">Un testo scritto per te, poi qualche domanda per vedere se l'hai capito.</p>
+
+      {failed && (
+        <p role="alert" className="mt-4 rounded-2xl bg-bad-soft text-bad-ink p-3.5 text-sm font-medium leading-snug">
+          Non sono riuscito a scrivere il testo. Controlla la connessione e riprova.
+        </p>
       )}
+
+      <h2 className="text-sm font-bold text-muted mt-6 mb-2">Livello</h2>
+      <div className="grid grid-cols-6 gap-1 p-1 rounded-2xl bg-ink/6" role="group" aria-label="Livello">
+        {CEFR_LEVELS.map((lvl) => (
+          <button
+            key={lvl}
+            type="button"
+            aria-pressed={level === lvl}
+            onClick={() => setLevel(lvl)}
+            className={`relative h-11 rounded-xl font-bold cursor-pointer transition-colors ${
+              level === lvl ? 'bg-surface shadow-card text-ink' : 'text-muted'
+            }`}
+          >
+            {lvl}
+            {lvl === activeLevel && <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-primary" />}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-muted mt-1.5">Il pallino indica il tuo livello di studio.</p>
+
+      <h2 className="text-sm font-bold text-muted mt-6 mb-2">Argomento</h2>
+      <div className="grid grid-cols-2 gap-2.5">
+        {topics.map((name) => {
+          const Icon = TOPIC_ICONS[name] || Dices;
+          const active = topic === name;
+          return (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setTopic(name)}
+              className={`h-[4.5rem] px-3.5 rounded-2xl border-[1.5px] flex items-center gap-3 text-left font-bold leading-tight cursor-pointer transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-none ${
+                active
+                  ? 'bg-primary border-primary text-on-primary shadow-[0_3px_0_var(--primary-deep)]'
+                  : 'bg-surface border-edge text-ink shadow-[0_3px_0_var(--edge)]'
+              }`}
+            >
+              <Icon className="w-6 h-6 shrink-0" />
+              <span className="min-w-0">{name}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="fixed bottom-16 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)] pointer-events-none">
+        <div className="max-w-xl mx-auto px-5 pb-3 pt-6 bg-gradient-to-t from-ground via-ground to-transparent pointer-events-auto">
+          <button type="button" onClick={generate} className="btn-zucca w-full text-base">
+            Scrivimi il testo
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
