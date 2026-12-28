@@ -12,19 +12,25 @@
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "https://lh3.googleusercontent.com/d/1GA-Vnp2YB6b8CHrjqocq60P-77wIWleu=s192",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "https://lh3.googleusercontent.com/d/1GA-Vnp2YB6b8CHrjqocq60P-77wIWleu=s512",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "https://lh3.googleusercontent.com/d/1GA-Vnp2YB6b8CHrjqocq60P-77wIWleu=s512",
+      "src": "/icons/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

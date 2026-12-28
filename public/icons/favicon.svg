@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3567bd"/><stop offset="1" stop-color="#244a8f"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g transform="translate(256 256) scale(0.94) translate(-256 -262)">
+  <!-- ears -->
+  <g>
+    <path d="M118 208 C96 150 104 104 128 92 C160 96 198 124 216 160 Z" fill="#1c2740"/>
+    <path d="M134 184 C124 150 128 126 138 118 C156 124 176 140 188 160 Z" fill="#f3b23c"/>
+    <path d="M394 208 C416 150 408 104 384 92 C352 96 314 124 296 160 Z" fill="#1c2740"/>
+    <path d="M378 184 C388 150 384 126 374 118 C356 124 336 140 324 160 Z" fill="#f3b23c"/>
+  </g>
+  <!-- head -->
+  <path d="M256 132 C340 132 404 176 420 244 C428 262 452 276 462 292 C440 306 420 330 396 356 C362 394 312 412 256 412 C200 412 150 394 116 356 C92 330 72 306 50 292 C60 276 84 262 92 244 C108 176 172 132 256 132 Z" fill="#f4efe6"/>
+  <!-- mask -->
+  <path d="M238 262 C222 226 176 214 138 232 C104 248 84 282 80 304 C112 322 150 336 186 330 C220 324 244 300 238 262 Z" fill="#1c2740"/>
+  <path d="M274 262 C290 226 336 214 374 232 C408 248 428 282 432 304 C400 322 362 336 326 330 C292 324 268 300 274 262 Z" fill="#1c2740"/>
+  <!-- eyes -->
+  <circle cx="178" cy="276" r="30" fill="#fff"/>
+  <circle cx="334" cy="276" r="30" fill="#fff"/>
+  <circle cx="184" cy="278" r="17" fill="#1c2740"/>
+  <circle cx="328" cy="278" r="17" fill="#1c2740"/>
+  <circle cx="190" cy="271" r="6" fill="#fff"/>
+  <circle cx="334" cy="271" r="6" fill="#fff"/>
+  <!-- muzzle -->
+  <path d="M256 296 C296 296 322 322 322 352 C322 386 292 404 256 404 C220 404 190 386 190 352 C190 322 216 296 256 296 Z" fill="#fff"/>
+  <path d="M256 348 C240 348 228 338 228 328 C228 320 240 316 256 316 C272 316 284 320 284 328 C284 338 272 348 256 348 Z" fill="#1c2740"/>
+  <path d="M256 348 L256 362 M232 366 C240 378 250 378 256 364 C262 378 272 378 280 366" fill="none" stroke="#1c2740" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
